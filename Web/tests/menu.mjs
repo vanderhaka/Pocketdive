@@ -525,9 +525,13 @@ try {
     await until(() => audio, "unmute after retry")
     console.log("PASS verified stop, retry without unmute, stale reply ignored, camera and screen retained")
   }
+  // Old frames can still be in flight on a relay. The ordered pictures
+  // channel clears the old preview before sending the new camera's frames.
+  hidden = false
   await button("Flip camera").click()
+  await until(() => hidden, "previous camera off during flip")
   const count = photos
-  await until(() => photos > count + 1, "camera flip")
+  await until(() => photos > count + 1, "frames from flipped camera")
   hidden = false
   await button("Camera").click()
   await until(() => hidden, "camera off")
@@ -787,6 +791,10 @@ try {
     String(e)
       .split("\n")[0]
       .replace(/#pocket=[^ ]+/g, "[redacted]"),
+    // Keep the failing test line without printing URLs from the call log.
+    String(e?.stack)
+      .match(/menu\.mjs:\d+:\d+/g)
+      ?.at(-1) ?? "",
   )
   process.exitCode = 1
 } finally {
