@@ -240,7 +240,13 @@ func connectPocket(parent context.Context, room *pocketRoom, qr, secret string, 
 		return failed
 	}
 	if qr != "" {
-		if err := verifyPhone(pairing, channel.SendText, approvals, packets, photos); err != nil {
+		// The QR deadline covers setup only. A valid scan starts its own
+		// approval minute, still cancelled when the menu closes.
+		if pairing.Err() != nil {
+			return pairingFailed
+		}
+		expire()
+		if err := verifyPhone(ctx, channel.SendText, approvals, packets, photos); err != nil {
 			_ = channel.SendText("ended")
 			return pairingFailed
 		}

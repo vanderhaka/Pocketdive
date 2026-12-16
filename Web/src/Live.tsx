@@ -45,13 +45,16 @@ function Stream({ track, fit = false }: { track: MediaStreamTrack; fit?: boolean
   return <video ref={ref} className={fit ? "cover" : ""} muted autoPlay playsInline />
 }
 function Warning({ link, s }: LiveProps) {
-  return s.alert ? (
+  const message = s.alert || (s.saved === false && "Keep this tab open. Refreshing will require a new scan.")
+  return message ? (
     <div className="warning" role="alert">
       <AlertCircle size={19} />
-      <span>{s.alert}</span>
-      <button className="icon" aria-label="Dismiss" onClick={() => link.warn("")}>
-        <X size={18} />
-      </button>
+      <span>{message}</span>
+      {s.alert && (
+        <button className="icon" aria-label="Dismiss" onClick={() => link.warn("")}>
+          <X size={18} />
+        </button>
+      )}
     </div>
   ) : null
 }

@@ -301,6 +301,16 @@ try {
     await button(mac, "How it works").click()
     await mac.getByRole("dialog").waitFor()
   }
+  if (process.env.NO_STORAGE) {
+    assert.equal(url, "http://127.0.0.1:5173")
+    await phone.addInitScript(() => {
+      const write = Storage.prototype.setItem
+      Storage.prototype.setItem = function (key, value) {
+        if (key === "pocketdive.rejoin.v2") throw new DOMException("Storage full", "QuotaExceededError")
+        return write.call(this, key, value)
+      }
+    })
+  }
   await phone.goto(invite)
   console.log("QR decoded, opened in " + (web ? "WebKit" : "Chromium"))
   await mac.locator(".digits").waitFor({ timeout: 32000 })
@@ -356,6 +366,18 @@ try {
     if (drop) await mac.locator(".digits").press("Enter")
     else await button(mac, "Connect my phone").click()
     await phone.getByText("Ready for a screen").waitFor()
+    if (process.env.NO_STORAGE) {
+      const warning = /Refreshing will require a new scan/
+      await phone.getByRole("alert").filter({ hasText: warning }).waitFor()
+      await button(phone, "Help").click()
+      await phone.getByRole("button", { name: /Your connection|Privacy and permissions/ }).click()
+      const dialog = phone.getByRole("dialog")
+      await dialog.getByText(warning).waitFor()
+      assert.doesNotMatch(await dialog.innerText(), /keeps an encrypted reconnect key/)
+      await phone.keyboard.press("Escape")
+      await dialog.waitFor({ state: "hidden" })
+      console.log("PASS failed save warns before refresh and in Help")
+    }
     for (const page of [mac, phone]) {
       assert.doesNotMatch(await page.locator("body").innerText(), /Via TURN|\bDirect\b|WebRTC|Safari/)
     }

@@ -233,6 +233,10 @@ try {
       await route.continue()
     })
   }
+  if (process.env.LATE_SCAN) {
+    assert(local)
+    await wait(90000)
+  }
   await page.goto(scan)
   if (!process.env.LEGACY) {
     await page.locator(".digits").waitFor()
@@ -254,6 +258,10 @@ try {
       process.exitCode = 0
       await browser.close()
       process.exit(0)
+    }
+    if (process.env.LATE_SCAN) {
+      await wait(35000)
+      assert((await page.locator(".digits").isVisible()) && host.exitCode === null)
     }
     host.stdin.write("allow " + code + "\n")
     console.log("PASS phone code required before media and rejoin access")
@@ -638,7 +646,19 @@ try {
           document.dispatchEvent(new Event("visibilitychange"))
         })
       await page.getByText("Session closed").waitFor()
-    } else await button("Close").click()
+    } else {
+      if (process.env.END_OFFLINE === "both") {
+        assert(local)
+        await page.context().setOffline(true)
+      }
+      await button("Close").click()
+      await page.getByText(/Closed on this phone.*end the session there/).waitFor()
+      if (process.env.END_OFFLINE === "both") {
+        assert(await page.evaluate(() => sessionStorage.getItem("pocketdive.rejoin.v2") === null))
+        assert(recovering && !ended)
+        host.stdin.end()
+      }
+    }
     await until(() => ended, "revocation while disconnected")
     console.log("PASS", process.env.END_OFFLINE, "ended a session with no live transport")
   }

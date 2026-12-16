@@ -87,7 +87,17 @@ const info: Record<Panel, { title: string; icon: typeof Camera }> = {
   audio: { title: "Talk to Skydive", icon: Mic },
   privacy: { title: "Your connection", icon: ShieldCheck },
 }
-function Sheet({ panel, show, close }: { panel: Panel; show: (p: Panel) => void; close: () => void }) {
+function Sheet({
+  panel,
+  show,
+  close,
+  saved,
+}: {
+  saved?: boolean
+  panel: Panel
+  show: (p: Panel) => void
+  close: () => void
+}) {
   const dialog = useRef<HTMLDialogElement>(null)
   const Icon = info[panel].icon
   useEffect(() => {
@@ -281,7 +291,8 @@ function Sheet({ panel, show, close }: { panel: Panel; show: (p: Panel) => void;
               see what’s on your Mac. Only approve your own phone. End the session to stop sharing and check
               that Skydive is muted.
             </p>
-            {(secret || returning) && (
+            {saved === false && <p>Keep this tab open. Refreshing will require a new scan.</p>}
+            {saved && (
               <p>
                 To reconnect after a refresh, this tab keeps an encrypted reconnect key. Use Close to forget
                 it. Your mic and camera stay off until you turn them on again.
@@ -549,7 +560,7 @@ export default function App() {
           </section>
         </main>
       )}
-      {panel && <Sheet panel={panel} show={show} close={() => show(undefined)} />}
+      {panel && <Sheet saved={s.saved} panel={panel} show={show} close={() => show(undefined)} />}
     </>
   )
 }

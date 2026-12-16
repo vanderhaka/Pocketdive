@@ -14,6 +14,7 @@ export type State = {
   qr: string
   expires: number
   message: string
+  saved?: boolean
   alert: string
   screen: Screen[]
   camera?: MediaStreamTrack
@@ -31,6 +32,7 @@ const init = (phone: boolean): State => ({
   qr: "",
   expires: 0,
   message: "",
+  saved: undefined,
   alert: "",
   screen: [],
   busy: "",
@@ -54,7 +56,6 @@ export class Session {
   private previous?: Recovery
   private retry?: Reconnect
   private attempting = false
-  private saved = false
   private saveVersion = 0
   private epoch = 0
   private sharing: RTCRtpTransceiver[] = []
@@ -82,7 +83,7 @@ export class Session {
     if (returning) {
       this.recovery = new Recovery(returning.key)
       this.display = returning.display
-      this.saved = true
+      this.state.saved = true
     }
     document.addEventListener("visibilitychange", this.visibility)
     window.addEventListener("online", this.online)
@@ -94,13 +95,14 @@ export class Session {
     if (this.phone && this.recovery && !this.closed) {
       const version = ++this.saveVersion
       void save({ key: this.recovery.secret, menu: !!this.pocket, display: label }).then((saved) => {
-        if (!this.closed && version === this.saveVersion) this.saved = saved
+        if (!this.closed && version === this.saveVersion) this.patch({ saved })
       })
     }
   }
   private grant(key: unknown) {
     if (!isSecret(key)) return
     if (!this.phone) this.previous = this.recovery
+    else this.patch({ saved: undefined })
     this.recovery = new Recovery(key)
     this.selectDisplay(this.display)
   }
@@ -277,14 +279,18 @@ export class Session {
   private exit = () => {
     // A reload, back-forward cache or browser discard can tear down the
     // document without ending the user's grant. Explicit Close always ends it.
-    if (this.phone && this.recovery && this.saved) {
+    if (this.phone && this.recovery && this.state.saved) {
       this.closed = true
       this.retry?.stop()
       this.detach()
       void this.activate?.release()
     } else this.end()
   }
-  end = (message = "Session ended. Both devices have disconnected.") => {
+  end = (
+    message = this.phone
+      ? "Closed on this phone. If your Mac is still waiting, end the session there."
+      : "Session ended on this Mac.",
+  ) => {
     if (this.closed) return
     ++this.epoch
     ++this.mediaVersion
