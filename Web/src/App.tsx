@@ -21,11 +21,6 @@ import { Session, type State } from "./session"
 import { Mac, Phone } from "./Live"
 import { restore, forget } from "./grant"
 
-// Only move new visits. An older Mac's QR and a returning phone must stay
-// with their original signaling service and origin-bound browser key.
-const previousSite = ["https://getpocketdive.vercel.app", "https://pocketdive-cyan.vercel.app"].includes(
-  location.origin,
-)
 const params = new URLSearchParams(location.hash.slice(1))
 const returning = location.hash ? undefined : await restore()
 const native = params.has("pocket") || !!returning?.menu
@@ -65,13 +60,19 @@ export function Brand() {
     </div>
   )
 }
-const sourceURL = macVersion ? archive("source") : "https://pocketdive.ai/source/Pocketdive-source.zip"
+const sourceURL = macVersion
+  ? archive("source")
+  : "https://pocketdive-jvh.vercel.app/source/Pocketdive-source.zip"
 
 function ProjectLink() {
   return (
     <div className="project">
       <span>Free and open source.</span>
-      <a href="https://github.com/Samraaj/Pocketdive" target="_blank" rel="noopener noreferrer">
+      <a
+        href="https://github.com/vanderhaka/Pocketdive/tree/fix/microphone-lifecycle"
+        target="_blank"
+        rel="noopener noreferrer"
+      >
         GitHub <ArrowUpRight size={15} />
       </a>
       <a href={sourceURL} download>
@@ -233,7 +234,7 @@ function Sheet({
             ) : (
               <p>
                 {macVersion ? (
-                  "Open pocketdive.ai on your Mac to download Pocketdive."
+                  "Open pocketdive-jvh.vercel.app on your Mac to download Pocketdive."
                 ) : (
                   <>
                     For voice,{" "}
@@ -431,10 +432,6 @@ export default function App() {
     if (s.phase === "check" || s.phase === "ended") show(undefined)
   }, [s.phase])
   useEffect(() => {
-    if (previousSite && !link.phone) {
-      location.replace("https://pocketdive.ai/")
-      return
-    }
     if (!isGuest) void link.start(secret ?? undefined)
   }, [link, isGuest])
   function restart() {
@@ -507,8 +504,8 @@ export default function App() {
                 <h2>Start on your Mac</h2>
                 <p>
                   {macVersion
-                    ? "Open pocketdive.ai on your Mac. Scan the browser code to share one screen. For all displays and voice, download the Mac app and scan its menu bar code."
-                    : "Open pocketdive.ai on your Mac, or click Pocketdive in the menu bar. Scan the code with your phone’s camera."}
+                    ? "Open pocketdive-jvh.vercel.app on your Mac. Scan the browser code to share one screen. For all displays and voice, download the Mac app and scan its menu bar code."
+                    : "Open pocketdive-jvh.vercel.app on your Mac, or click Pocketdive in the menu bar. Scan the code with your phone’s camera."}
                 </p>
                 <ProjectLink />
                 <button className="minor" onClick={() => setGuest(false)}>

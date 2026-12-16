@@ -1,8 +1,10 @@
 # Pocketdive
 
+This is a fork of [Samraaj/Pocketdive](https://github.com/Samraaj/Pocketdive) with its own pairing site.
+
 **Skydive in your pocket.** Scan the Mac menu’s QR code, enter the six digits from your phone on your Mac and see your displays in your phone browser. Talk to Skydive or show it what your phone camera sees. Touch gestures stay on your phone.
 
-Pocketdive is free and open source under [GPL-3.0-only](LICENSE). The [GitHub repository](https://github.com/Samraaj/Pocketdive) and [source ZIP](https://pocketdive.ai/source/Pocketdive-source.zip) include the Mac menu app, phone website, pairing service, Go host and optional native iPhone viewer. [Verify the ZIP](HANDOFF.md#1-get-a-working-tree).
+Pocketdive is free and open source under [GPL-3.0-only](LICENSE). The [GitHub repository](https://github.com/vanderhaka/Pocketdive/tree/fix/microphone-lifecycle) and [source ZIP](https://pocketdive-jvh.vercel.app/source/Pocketdive-source.zip) include the Mac menu app, phone website, pairing service, Go host and optional native iPhone viewer. [Verify the ZIP](HANDOFF.md#1-get-a-working-tree).
 
 ![Pocketdive sky and parachute](Web/public/sky.webp)
 
@@ -10,12 +12,12 @@ Pocketdive is free and open source under [GPL-3.0-only](LICENSE). The [GitHub re
 
 ## Set up once
 
-For screen sharing and camera only, open [pocketdive.ai](https://pocketdive.ai/) in Chrome on your Mac. Scan the QR code with your phone and confirm the digits on the Mac. [How to use the browser alone](Web/README.md#optional-desktop-website).
+For screen sharing and camera only, open [pocketdive-jvh.vercel.app](https://pocketdive-jvh.vercel.app/) in Chrome on your Mac. Scan the QR code with your phone and confirm the digits on the Mac. [How to use the browser alone](Web/README.md#optional-desktop-website).
 
 For voice and automatic sharing of every display, build the Mac menu app. You need an Apple silicon Mac with macOS 14 or later, Apple’s Command Line Tools and Go 1.26.12 or newer. From Terminal, clone the project and build it. If you already extracted the source ZIP, open its folder and run just the last command.
 
 ```sh
-git clone https://github.com/Samraaj/Pocketdive.git
+git clone --branch fix/microphone-lifecycle https://github.com/vanderhaka/Pocketdive.git
 cd Pocketdive
 bash setup-mac.sh
 ```
@@ -28,7 +30,7 @@ After the self-test passes, move **Pocketdive.app** from the printed output fold
 
 ## Connect
 
-Click the parachute in the Mac menu bar. Scan the QR with your iPhone camera. In Mac 0.5.1 and later the link opens [pocketdive.ai](https://pocketdive.ai/). Check the address before connecting. **Enter the six digits shown on your own phone into the menu**, then click **Connect my phone**. Never use digits someone sent you. A wrong answer, dismissing the menu or waiting a minute cancels the attempt. Older Mac builds through 0.4.4 lack this check. Update before sharing.
+Click the parachute in the Mac menu bar. Scan the QR with your iPhone camera. In this fork the link opens [pocketdive-jvh.vercel.app](https://pocketdive-jvh.vercel.app/). Check the address before connecting. **Enter the six digits shown on your own phone into the menu**, then click **Connect my phone**. Never use digits someone sent you. A wrong answer, dismissing the menu or waiting a minute cancels the attempt. Older Mac builds through 0.4.4 lack this check. Update before sharing.
 
 Approving gives that phone access to every connected display and, when enabled, voice commands to Skydive. Pair in private. If an unexpected prompt appears, decline it. [See how pairing and recovery work](PRIVACY.md).
 
@@ -66,7 +68,7 @@ Built by [@akhchandan](https://github.com/akhchandan) and [@Samraaj](https://git
 
 ## Contribute
 
-See [open issues](https://github.com/Samraaj/Pocketdive/issues) or start with the [local browser setup](CONTRIBUTING.md#try-the-browser-on-its-own). You can test the browser and synthetic Mac helper without sharing a real screen or enrolling a Mac in Cloudflare TURN. See the [release checklist](RELEASING.md) for distribution steps.
+See [open issues](https://github.com/vanderhaka/Pocketdive/issues) or start with the [local browser setup](CONTRIBUTING.md#try-the-browser-on-its-own). You can test the browser and synthetic Mac helper without sharing a real screen or enrolling a Mac in Cloudflare TURN. See the [release checklist](RELEASING.md) for distribution steps.
 
 Please [report security issues privately](SECURITY.md). Never put a pairing link, QR code, verification digits or live screen capture in an issue.
 

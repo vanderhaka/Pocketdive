@@ -4,14 +4,14 @@ Start with the [Mac menu](README.md). The phone browser handles viewing, the cam
 
 ## 1. Get a working tree
 
-Clone [Pocketdive](https://github.com/Samraaj/Pocketdive) or your fork. The following commands use the upstream project.
+Clone [Pocketdive](https://github.com/vanderhaka/Pocketdive/tree/fix/microphone-lifecycle) or your fork. The following commands use this fork.
 
 ```sh
-git clone https://github.com/Samraaj/Pocketdive.git
+git clone --branch fix/microphone-lifecycle https://github.com/vanderhaka/Pocketdive.git
 cd Pocketdive
 ```
 
-If you prefer to build without Git, download the [source ZIP](https://pocketdive.ai/source/Pocketdive-source.zip) and its [SHA-256 checksum](https://pocketdive.ai/source/SHA256SUMS.txt) into the same empty folder. In Terminal, run these commands from that folder. Continue only when the checksum passes.
+If you prefer to build without Git, download the [source ZIP](https://pocketdive-jvh.vercel.app/source/Pocketdive-source.zip) and its [SHA-256 checksum](https://pocketdive-jvh.vercel.app/source/SHA256SUMS.txt) into the same empty folder. In Terminal, run these commands from that folder. Continue only when the checksum passes.
 
 ```sh
 shasum -a 256 -c SHA256SUMS.txt && unzip Pocketdive-source.zip

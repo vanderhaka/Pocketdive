@@ -5,7 +5,7 @@ import { setTimeout as wait } from "node:timers/promises"
 import { WebSocket } from "ws"
 import assert from "node:assert/strict"
 import { startDemo } from "./host.mjs"
-const origin = "https://pocketdive.ai"
+const origin = "https://pocketdive-jvh.vercel.app"
 const endpoint = "ws://127.0.0.1:49877/voice"
 const code = "123456"
 const signature = (key, role) =>

@@ -5,13 +5,6 @@ import assert from "node:assert/strict"
 import { PNG } from "pngjs"
 import jsQR from "jsqr"
 const url = process.env.POCKET_URL || "http://127.0.0.1:5173"
-const site = new Set([
-  "https://www.pocketdive.ai",
-  "https://getpocketdive.vercel.app",
-  "https://pocketdive-cyan.vercel.app",
-]).has(url)
-  ? "https://pocketdive.ai"
-  : url
 const out = process.env.SHOTS || "test-results/"
 import { mkdirSync } from "node:fs"
 mkdirSync(out, { recursive: true })
@@ -45,7 +38,7 @@ if (process.env.MEDIA) {
 let helper
 
 if (process.env.HELPER === "1") {
-  await mac.context().grantPermissions(["local-network-access"], { origin: site })
+  await mac.context().grantPermissions(["local-network-access"], { origin: url })
   await mac.exposeFunction("testOpenNative", async (auth) => {
     assert(/^[a-f0-9]{64}$/.test(auth))
     helper = await startDemo(auth, true)
@@ -232,20 +225,26 @@ try {
   const project = mac.locator(".project")
   assert.match(await project.innerText(), /Free and open source\./)
   const gitHub = project.getByRole("link", { name: "GitHub", exact: true })
-  assert.equal(await gitHub.getAttribute("href"), "https://github.com/Samraaj/Pocketdive")
+  assert.equal(
+    await gitHub.getAttribute("href"),
+    "https://github.com/vanderhaka/Pocketdive/tree/fix/microphone-lifecycle",
+  )
   const source = project.getByRole("link", { name: "Source code", exact: true })
   if (await mac.getByRole("link", { name: "Download for Mac" }).count()) {
     assert.match(await source.getAttribute("href"), /^\/downloads\/Pocketdive-\d+\.\d+\.\d+-source\.zip$/)
   } else {
-    assert.equal(await source.getAttribute("href"), "https://pocketdive.ai/source/Pocketdive-source.zip")
+    assert.equal(
+      await source.getAttribute("href"),
+      "https://pocketdive-jvh.vercel.app/source/Pocketdive-source.zip",
+    )
   }
   await mac.evaluate(() => document.fonts.ready)
   const png = PNG.sync.read(
     Buffer.from((await mac.locator(".qrbox img").getAttribute("src")).split(",")[1], "base64"),
   )
   const invite = jsQR(new Uint8ClampedArray(png.data), png.width, png.height).data
-  assert.equal(new URL(mac.url()).origin, site)
-  assert(invite.startsWith(site + "/#join="), "Unexpected website QR origin")
+  assert.equal(new URL(mac.url()).origin, url)
+  assert(invite.startsWith(url + "/#join="), "Unexpected website QR origin")
   const release = mac
     .waitForResponse(
       (r) => new URL(r.url()).pathname === "/api/pair" && r.request().postDataJSON()?.action === "end",

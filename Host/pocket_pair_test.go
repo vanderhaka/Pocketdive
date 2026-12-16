@@ -13,7 +13,7 @@ import (
 )
 
 func TestMenuPairingOrigin(t *testing.T) {
-	for local, want := range map[bool]string{false: "https://pocketdive.ai", true: "http://127.0.0.1:5173"} {
+	for local, want := range map[bool]string{false: "https://pocketdive-jvh.vercel.app", true: "http://127.0.0.1:5173"} {
 		room, invite := newPocketRoom(local)
 		secret, ok := strings.CutPrefix(invite, want+"/#pocket=")
 		key, err := b64.DecodeString(secret)

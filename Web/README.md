@@ -6,7 +6,7 @@ The QR opens a standard HTTPS link. The phone browser needs WebRTC and Web Crypt
 
 ## Optional desktop website
 
-For a single window, individual Chrome tabs or a Mac without the app, open [the website](https://pocketdive.ai/) in Chrome on the Mac. Use the browser QR, type the six digits from your phone in the Mac tab and approve. Chrome asks the Mac user to pick each display, tab or window separately. This picker applies only to the desktop website. Keep the Mac tab open without reloading it. If the phone loses service, only previously approved screen tracks that are still live will be reattached. The phone can switch tracks, zoom and pan. For camera use, keep its preview visible to Skydive or float it in picture-in-picture.
+For a single window, individual Chrome tabs or a Mac without the app, open [the website](https://pocketdive-jvh.vercel.app/) in Chrome on the Mac. Use the browser QR, type the six digits from your phone in the Mac tab and approve. Chrome asks the Mac user to pick each display, tab or window separately. This picker applies only to the desktop website. Keep the Mac tab open without reloading it. If the phone loses service, only previously approved screen tracks that are still live will be reattached. The phone can switch tracks, zoom and pan. For camera use, keep its preview visible to Skydive or float it in picture-in-picture.
 
 For voice in the website path, finish setup in the Mac app. Choose **Connect Mac app** in the Mac tab. Allow local network access and the Pocketdive launch. Check the digits again in the Mac app before approving. Unmute on your phone and confirm Listening in Skydive. Mute or disconnect to stop. Check the previous input returns. Other apps using the default Mac microphone can hear you too.
 
@@ -64,7 +64,7 @@ Run `npm run test:download` after installing the Playwright browsers. The test b
 
 The production build includes [Pocketdive’s license](public/license.txt) and [third-party notices](public/third-party.txt). Regenerate both from the repository root with `python3 scripts/notices.py` after installing locked dependencies.
 
-The **GitHub** link opens [Samraaj/Pocketdive](https://github.com/Samraaj/Pocketdive) in a separate tab. The **Source code** link points to the complete source ZIP on pocketdive.ai. To update that site, [stage the web app and source together](../RELEASING.md#stage-a-website-with-public-source). The staging command creates `public/source` outside Git. Do not deploy an ordinary checkout over the source download.
+The **GitHub** link opens [vanderhaka/Pocketdive](https://github.com/vanderhaka/Pocketdive/tree/fix/microphone-lifecycle) in a separate tab. The **Source code** link points to the complete source ZIP on pocketdive-jvh.vercel.app. To update that site, [stage the web app and source together](../RELEASING.md#stage-a-website-with-public-source). The staging command creates `public/source` outside Git. Do not deploy an ordinary checkout over the source download.
 
 The **Download for Mac** button appears only in a signed staging tree with `Web/downloads`, two matching ZIPs and checksums. Keep that directory outside the Git checkout. The Vite build verifies that the files match the checksum list. It does not verify Apple signatures. Use only the output of the signed packaging command.
 
@@ -91,6 +91,6 @@ The helper checks its selected ICE candidate pair. The tests also check for disp
 
 Review [Cloudflare usage and pricing](https://developers.cloudflare.com/realtime/sfu/platform/pricing/) before enrolling more Macs. The current rate limiter is per function instance. Add durable quotas and a managed enrollment flow before offering metered access publicly.
 
-Mac 0.5.1 generates `https://pocketdive.ai/` links and trusts only that exact origin for the browser voice bridge. The website builds its QR on the current origin. Vercel redirects www to the apex. The two previous production aliases move new visits to the apex before creating a room. Keep their pairing APIs live for existing installations. A server redirect on those aliases could carry a private fragment to another site and break recovery. Upgrade the Mac app to use the new site’s voice bridge.
+This fork uses only `https://pocketdive-jvh.vercel.app` for menu pairing and the production voice bridge. Deploy the web client and matching source there before using the Mac build.
 
 For a domain change update Host/webvoice.go, Mac/PocketdiveMac.swift, Web/src/App.tsx, the canonical link and their tests together. Development localhost is permitted only with the synthetic host. Test the QR on the canonical site, www, and the previous aliases with POCKET_URL. Verify a previous menu build can still pair and reconnect on its original site. See [the architecture comparison](../ARCHITECTURE.md).

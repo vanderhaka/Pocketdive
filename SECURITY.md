@@ -1,10 +1,10 @@
 # Security policy
 
-Use the latest build from main. The first menu release with local phone verification is 0.5.0. Earlier versions treat a scanned QR as authority to view the Mac and should be retired.
+Use the latest build from `fix/microphone-lifecycle`. The first menu release with local phone verification is 0.5.0. Earlier versions treat a scanned QR as authority to view the Mac and should be retired.
 
 ## Report privately
 
-[Report a vulnerability privately on GitHub](https://github.com/Samraaj/Pocketdive/security/advisories/new). If you cannot use GitHub’s form, use the contact links on [the maintainer’s profile](https://github.com/Samraaj) to request a private channel before sharing details. Never post working invitations, proof tokens, recordings, personal information or screenshots of live devices in issues or public pull requests.
+[Report a vulnerability privately on GitHub](https://github.com/vanderhaka/Pocketdive/security/advisories/new). If you cannot use GitHub’s form, use the contact links on [the maintainer’s profile](https://github.com/vanderhaka) to request a private channel before sharing details. Never post working invitations, proof tokens, recordings, personal information or screenshots of live devices in issues or public pull requests.
 
 Include the affected version or commit, OS, browser, connection mode, impact and a minimal reproduction with synthetic media. If you suspect unwanted pairing, end the session on the Mac immediately and check Skydive’s microphone and recent actions. For a leaked native invitation, stop private sharing and rotate the native identity as described in [the handoff](HANDOFF.md#connection-and-privacy-boundaries).
 

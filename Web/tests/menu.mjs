@@ -115,7 +115,7 @@ try {
   const png = PNG.sync.read(await QRCode.toBuffer(invite, { width: 512 }))
   const scan = jsQR(new Uint8ClampedArray(png.data), png.width, png.height)?.data
   assert(scan && scan === invite)
-  const expected = local ? "http://127.0.0.1:5173" : "https://pocketdive.ai"
+  const expected = local ? "http://127.0.0.1:5173" : "https://pocketdive-jvh.vercel.app"
   assert(scan.startsWith(expected + "/#pocket="), "Menu QR opened the wrong origin")
   if (!useWebkit) await page.context().grantPermissions(["camera", "microphone"])
   if (useWebkit)

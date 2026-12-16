@@ -5,7 +5,7 @@ import Darwin
 import ServiceManagement
 import SwiftUI
 
-let pocketdiveSite = URL(string: "https://pocketdive.ai")!
+let pocketdiveSite = URL(string: "https://pocketdive-jvh.vercel.app")!
 
 func privateAddress() -> String? {
   var first: UnsafeMutablePointer<ifaddrs>?

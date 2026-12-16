@@ -5,7 +5,7 @@ import Foundation
 // A private beta install can be enrolled for metered TURN. This is a
 // per-install capability, never a Cloudflare token or a QR credential.
 enum TurnAccess {
-  private static let name = "privateTurnAccess"
+  private static let name = "privateTurnAccess." + pocketdiveSite.host!
   private static let defaults = UserDefaults.standard
   static var access: String? { defaults.string(forKey: name) }
 
