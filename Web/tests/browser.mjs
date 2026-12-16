@@ -247,6 +247,24 @@ try {
       (r) => r.ok(),
       () => false,
     )
+  // Exercise dropped messages and a lost acknowledgement after the Mac
+  // has received the answer. Only the local synthetic fixture may do this.
+  const drop = process.env.PAIR_DROP
+  let injected = false
+  if (drop) {
+    assert.equal(url, "http://127.0.0.1:5173")
+    assert(["hello", "offer", "answer", "ack"].includes(drop))
+    await phone.route("**/api/pair", async (route) => {
+      const { slot } = route.request().postDataJSON()
+      if (injected || slot !== (drop === "ack" ? "answer" : drop)) return route.continue()
+      injected = true
+      if (drop === "ack") {
+        assert((await route.fetch()).ok())
+        assert(await release)
+      }
+      await route.abort("failed")
+    })
+  }
   await phone.goto(invite)
   console.log("QR decoded, opened in " + (web ? "WebKit" : "Chromium"))
   await mac.locator(".digits").waitFor({ timeout: 32000 })
@@ -259,6 +277,10 @@ try {
   assert.equal(await phone.evaluate(() => location.hash), "")
   for (const p of [mac, phone]) {
     assert(await p.evaluate(() => window.pctest.getSenders().every((s) => s.track === null)))
+  }
+  if (drop) {
+    assert(injected)
+    console.log("PASS recovered from dropped pairing message", drop)
   }
   console.log("PASS code required and no media before approval")
   if (deny || process.env.WRONG) {
@@ -275,8 +297,14 @@ try {
     await replay.close()
     console.log("PASS decline and replay rejection")
   } else {
+    if (drop) {
+      await mac.locator(".digits").fill(digits.slice(0, 5))
+      await mac.locator(".digits").press("Enter")
+      assert(await button(mac, "Connect my phone").isDisabled())
+    }
     await mac.locator(".digits").fill(digits)
-    await button(mac, "Connect my phone").click()
+    if (drop) await mac.locator(".digits").press("Enter")
+    else await button(mac, "Connect my phone").click()
     await phone.getByText("Ready for a screen").waitFor()
     for (const page of [mac, phone]) {
       assert.doesNotMatch(await page.locator("body").innerText(), /Via TURN|\bDirect\b|WebRTC|Safari/)

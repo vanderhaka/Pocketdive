@@ -350,16 +350,19 @@ function Match({ s, link }: { s: State; link: Session }) {
           </div>
           <div className="pending">
             <LoaderCircle className="spin" />
-            Waiting for approval
+            Approve on your Mac within a minute
           </div>
         </>
       ) : (
         <>
-          <p>Enter the six digits on your own phone. Never use a code someone sent you.</p>
+          <p>Type the six digits shown on your phone here. Never use a code someone sent you.</p>
           <input
             className="digits"
             aria-label="Six digits from your phone"
             autoFocus
+            onKeyDown={(event) => {
+              if (event.key === "Enter" && digits.length === 6) link.approve(digits)
+            }}
             inputMode="numeric"
             autoComplete="off"
             placeholder="000 000"
@@ -374,6 +377,33 @@ function Match({ s, link }: { s: State; link: Session }) {
       <button className="minor" onClick={() => link.end("Pairing canceled.")}>
         {s.phone ? "Cancel" : "Decline"}
       </button>
+    </div>
+  )
+}
+function ConnectionStatus({ reconnecting }: { reconnecting: boolean }) {
+  const [offline, setOffline] = useState(!navigator.onLine)
+  const [slow, setSlow] = useState(false)
+  useEffect(() => {
+    const update = () => setOffline(!navigator.onLine)
+    window.addEventListener("online", update)
+    window.addEventListener("offline", update)
+    const timer = window.setTimeout(() => setSlow(true), 8000)
+    return () => {
+      clearTimeout(timer)
+      window.removeEventListener("online", update)
+      window.removeEventListener("offline", update)
+    }
+  }, [])
+  return (
+    <div className="pending" role="status">
+      <LoaderCircle className="spin" />
+      {offline
+        ? "You’re offline. Restore Wi-Fi or mobile data."
+        : slow
+          ? "Check that both devices are online."
+          : reconnecting
+            ? "Waiting for a connection"
+            : "Creating a private connection"}
     </div>
   )
 }
@@ -500,10 +530,7 @@ export default function App() {
                       ? "Keep the Pocketdive menu open on your Mac."
                       : "Keep both devices on this page."}
                 </p>
-                <div className="pending">
-                  <LoaderCircle className="spin" />
-                  {s.phase === "reconnecting" ? "Waiting for a connection" : "Creating a private connection"}
-                </div>
+                <ConnectionStatus reconnecting={s.phase === "reconnecting"} />
                 <button
                   className="minor"
                   onClick={() => (s.phase === "reconnecting" ? link.end() : link.end("Pairing canceled."))}

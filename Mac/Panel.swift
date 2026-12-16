@@ -152,7 +152,7 @@ struct Panel: View {
   private var verification: some View {
     VStack(alignment: .leading, spacing: 12) {
       heading("Check your phone", "lock.iphone")
-      detail("Enter the six digits on your own phone. Never use a code someone sent you.")
+      detail("Type the six digits shown on your phone here. Never use a code someone sent you.")
       TextField("6-digit code", text: $m.phoneDigits)
         .font(.system(size: 24, weight: .medium, design: .monospaced))
         .multilineTextAlignment(.center).textFieldStyle(.roundedBorder)

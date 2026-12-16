@@ -175,7 +175,9 @@ export class Session {
     const retrying = this.state.phase === "reconnecting"
     if (retrying && !this.attempting) return
     if (!this.recovery && (!this.legacyKey || this.state.phase !== "live")) {
-      this.end("Connection lost. Scan a new code.")
+      this.end(
+        this.phone && this.state.phase === "check" ? "Pairing ended before approval." : "Connection lost.",
+      )
       return
     }
     this.detach()

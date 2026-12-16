@@ -184,7 +184,10 @@ export class Invite extends Envelope {
         if (response.status < 500 && response.status !== 410) break
         if (attempt >= 1 && !(this.recovering && response.status >= 500)) break
       } catch (e) {
-        if (!this.recovering || this.abort.signal.aborted) throw e
+        // A lost response may follow a successful write. Only retry reads
+        // and identical encrypted sends, which both hosts accept again.
+        const retryable = action === "read" || action === "send"
+        if (this.abort.signal.aborted || (!this.recovering && (!retryable || attempt >= 2))) throw e
       }
       await delay(this.recovering ? 1100 : 850)
     }
@@ -277,7 +280,14 @@ export class Invite extends Envelope {
     prepare()
     const answer = await complete(pc, await pc.createAnswer())
     const code = await compare(offer, answer)
-    await this.send("answer", { nonce, answer })
+    try {
+      await this.send("answer", { nonce, answer })
+    } catch (error) {
+      // The Mac removes the room once the data channel opens. If the
+      // response was lost, that live peer already received our answer.
+      // Session still requires an open channel and the usual code approval.
+      if (this.abort.signal.aborted || pc.connectionState !== "connected") throw error
+    }
     return code
   }
   dispose() {
