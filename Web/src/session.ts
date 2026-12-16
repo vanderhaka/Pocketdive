@@ -662,9 +662,18 @@ export class Session {
   }
   toggle = async (kind: "camera" | "microphone", flip = false) => {
     if (kind === "microphone" && this.state.listening === "stopping") return
-    if (kind === "microphone" && this.state.microphone && this.state.listening !== "off")
-      return this.stopListening()
-    if (!this.phone || this.state.busy || this.state.phase !== "live") return
+    if (!this.phone || this.state.phase !== "live") return
+    // Mute must never wait for a camera prompt or clear the camera's busy state.
+    if (kind === "microphone" && this.state.microphone) {
+      if (this.state.listening !== "off") return this.stopListening()
+      this.state.microphone.stop()
+      this.pocket?.stopMic()
+      void this.senders.microphone?.replaceTrack(null).catch(() => {})
+      this.patch({ microphone: undefined })
+      this.announce()
+      return
+    }
+    if (this.state.busy) return
     const version = this.mediaVersion
     const sender = this.senders[kind]
     const direct = this.pocket

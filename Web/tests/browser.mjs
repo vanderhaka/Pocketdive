@@ -428,6 +428,34 @@ try {
       }
       await mac.getByText("Phone camera is off").waitFor()
       await mac.getByText("Mic off", { exact: true }).waitFor()
+      // Hold camera permission open while the mic is already transmitting.
+      await button(phone, "Unmute").click()
+      await mac.getByText("Mic on", { exact: true }).waitFor()
+      await phone.evaluate(() => {
+        window.liveMic = window.pctest.getSenders().find((s) => s.track?.kind === "audio").track
+        const media = navigator.mediaDevices
+        const get = media.getUserMedia.bind(media)
+        media.getUserMedia = async (constraints) => {
+          if (constraints.video) {
+            media.getUserMedia = get
+            await new Promise((resolve) => (window.allowCamera = resolve))
+          }
+          return get(constraints)
+        }
+      })
+      await button(phone, "Camera").tap()
+      await phone.waitForFunction(() => !!window.allowCamera)
+      assert(await button(phone, "Mute").isEnabled(), "Mute unavailable during camera prompt")
+      await button(phone, "Mute").tap()
+      assert.equal(await phone.evaluate(() => window.liveMic.readyState), "ended")
+      await mac.getByText("Mic off", { exact: true }).waitFor()
+      assert(await button(phone, "Unmute").isDisabled())
+      await phone.evaluate(() => window.allowCamera())
+      await actualVideo(mac, ".stage video")
+      assert(await button(phone, "Unmute").isEnabled())
+      await button(phone, "Camera").tap()
+      await mac.getByText("Phone camera is off").waitFor()
+      console.log("PASS mute during camera permission, mic stayed off after camera started")
       console.log("Camera and microphone toggled off")
     }
     await button(mac, liveTab ? "Stop sharing Tab 2" : "Stop sharing Screen 2").click()

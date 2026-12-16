@@ -78,6 +78,9 @@ func makeCode(_ invitation: String) -> NSImage? {
   @Published var connected = false
   let listening = Listening()
   private var stopRequest: String?
+  var restoreInput = Inputs.restore
+  private var inputRestored = true
+  private var quitting = false
   @Published var autoListen = UserDefaults.standard.object(forKey: "autoListen") as? Bool ?? true {
     didSet {
       UserDefaults.standard.set(autoListen, forKey: "autoListen")
@@ -265,8 +268,8 @@ func makeCode(_ invitation: String) -> NSImage? {
     stopRequest = nil
     if automatic {
       if !Inputs.activate() { notice = "Couldn’t switch to the phone microphone. Check voice setup and try again." }
-    } else {
-      Inputs.restore()
+    } else if !listening.managed && !listening.stopping && !listening.verifyOnly {
+      inputRestored = restoreInput()
     }
   }
   func feedback(_ line: String) {
@@ -278,12 +281,33 @@ func makeCode(_ invitation: String) -> NSImage? {
     listening.finish(force: stopRequest != nil) { [weak self] confirmed in
       guard let self, !voice else { return }
       // Do not expose the physical Mac mic to a listener that may still be on.
-      if confirmed { Inputs.restore() }
+      inputRestored = confirmed && restoreInput()
+      if confirmed && !inputRestored { notice = "Check your Mac microphone in Sound settings." }
       if let id = stopRequest {
         stopRequest = nil
         feedback((confirmed ? "stopped " : "unknown ") + id)
       }
     }
+  }
+  func prepareToQuit(hasSavedInput: Bool = Inputs.hasSavedInput, reply: @escaping (Bool) -> Void) -> NSApplication.TerminateReply {
+    guard !quitting else { return .terminateLater }
+    quitting = true
+    // With sync off, check a manually started listener without pressing its button.
+    if !listening.managed && !listening.stopping && hasSavedInput {
+      listening.verifyOnly = true
+    }
+    cancelPermissionWait()
+    stop()
+    // A mute or disconnect may already own the verification task. Its
+    // completion also runs the input restore before the task returns.
+    guard listening.stopping || !inputRestored else { return .terminateNow }
+    let pending = listening.stopping ? listening.work : nil
+    Task { @MainActor in
+      await pending?.value
+      reply(inputRestored)
+      quitting = false
+    }
+    return .terminateLater
   }
   func clearSession() {
     stopRequest = nil
@@ -344,6 +368,7 @@ func makeCode(_ invitation: String) -> NSImage? {
     launch(testMode ? ["-panel", "-demo"] : ["-panel", "-ip", ip])
   }
   private func launch(_ arguments: [String], key: String? = nil) {
+    guard !quitting else { return }
     let p = Process()
     let pipe = Pipe()
     let control = Pipe()
@@ -625,6 +650,8 @@ func makeCode(_ invitation: String) -> NSImage? {
         }
         Task { @MainActor in
           do {
+            try await m.testQuit()
+            print("PASS: simulated quit during mute, failure and retry")
             try await m.testVoice()
             print("PASS: synthetic browser authentication, voice meter, mute and disconnect")
             exit(0)
@@ -643,7 +670,10 @@ func makeCode(_ invitation: String) -> NSImage? {
     if !model.listening.register() {
       model.notice = "Control–Option–Space is in use by another app."
     }
-    Inputs.restore()
+    if Inputs.hasSavedInput {
+      model.listening.verifyOnly = true
+      model.route()
+    }
     item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
     item.button?.target = self
     item.button?.action = #selector(toggle)
@@ -731,7 +761,17 @@ func makeCode(_ invitation: String) -> NSImage? {
     if !pop.isShown { toggle() }
     return true
   }
-  func applicationWillTerminate(_ n: Notification) { model.stop() }
+  func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+    model.prepareToQuit { restored in
+      if restored { sender.reply(toApplicationShouldTerminate: true); return }
+      let alert = NSAlert()
+      alert.messageText = "Check your microphone before quitting"
+      alert.informativeText = "Sharing has stopped. Check that Skydive is muted and your Mac input is correct. Cancel to retry Quit, or quit without restoring the input."
+      alert.addButton(withTitle: "Cancel Quit")
+      alert.addButton(withTitle: "Quit Without Restoring")
+      sender.reply(toApplicationShouldTerminate: alert.runModal() == .alertSecondButtonReturn)
+    }
+  }
 }
 @main struct Main {
   @MainActor static func main() {

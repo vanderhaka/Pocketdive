@@ -77,7 +77,11 @@ struct Panel: View {
             Label(settings ? "Back" : "Settings", systemImage: settings ? "chevron.left" : "gearshape")
           }.buttonStyle(.plain).foregroundStyle(blue).disabled(m.installingMic)
           Spacer()
-          Button("Quit Pocketdive") { NSApp.terminate(nil) }.buttonStyle(.plain).foregroundStyle(.secondary)
+          Button("Quit Pocketdive") {
+            // Leave the button's dispatch callback before AppKit enters its
+            // termination loop, so the main actor can finish muting.
+            RunLoop.main.perform { NSApp.terminate(nil) }
+          }.buttonStyle(.plain).foregroundStyle(.secondary)
         }
       }.padding(19)
     }.frame(width: 358).background(ink).foregroundStyle(.white).preferredColorScheme(.dark)

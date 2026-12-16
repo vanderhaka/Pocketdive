@@ -38,7 +38,7 @@ The main display opens automatically. Tap a screen to switch displays. Turn your
 - **Mute** immediately cuts phone audio. With mic sync on, Pocketdive also asks Skydive to mute. **Stop listening** lets you stop both or retry while the phone is muted. Look for **Skydive mic off**. Your screens and camera stay connected.
 - If the phone says **Check Skydive**, retry **Stop listening**. If it still cannot confirm, check Skydive’s mic on your Mac. Pocketdive waits for confirmation before restoring the previous Mac input.
 - **Camera** opens a floating preview on the Mac. Keep it visible to Skydive. Tap again to hide it.
-- **Close** on the phone or **End session** on the Mac stops sharing. Check that Skydive is muted and your original Mac microphone is restored.
+- **Close** on the phone or **End session** on the Mac stops sharing. Check that Skydive is muted and your original Mac microphone is restored. If Quit warns that it couldn’t confirm this, choose Cancel Quit, check Skydive and the input in System Settings → Sound, then try quitting again. Quit Without Restoring leaves the current input selected.
 
 The phone never sends clicks or keystrokes. There is no Mac audio return. If a direct connection fails, [enrolled beta Macs](Web/README.md#cloudflare-turn) can use Cloudflare TURN.
 

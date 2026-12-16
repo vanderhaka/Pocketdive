@@ -505,7 +505,7 @@ export function Phone(props: LiveProps) {
             className={"talk" + (s.microphone ? " active" : "")}
             aria-label={s.microphone ? "Mute" : "Unmute"}
             aria-pressed={!!s.microphone}
-            disabled={stopping || (!!s.busy && !(canStop && s.microphone))}
+            disabled={stopping || (!!s.busy && !s.microphone)}
             onClick={() => link.toggle("microphone")}
           >
             {s.microphone ? <Mic /> : <MicOff />}

@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
+import AppKit
 import CryptoKit
 import Foundation
 
@@ -8,6 +9,60 @@ import Foundation
 @MainActor
 extension Model {
   enum TestError: Error { case unavailable, timeout, unexpected }
+
+  func testQuit() async throws {
+    guard testMode else { throw TestError.unavailable }
+    let sample = Model()
+    var restores = 0
+    var replies: [Bool] = []
+    var muted = false
+    var canRestore = true
+    sample.restoreInput = { restores += 1; return canRestore }
+    sample.listening.simulatedStop = { muted }
+    sample.voice = true
+    sample.listening.start(remote: true)
+    func quit() -> NSApplication.TerminateReply {
+      sample.prepareToQuit(hasSavedInput: false) { replies.append($0) }
+    }
+    guard quit() == .terminateLater, !sample.voice, sample.listening.stopping,
+      replies.isEmpty, restores == 0 else { throw TestError.unexpected }
+    muted = true
+    try await waitFor { !replies.isEmpty }
+    guard replies == [true], restores == 1 else { throw TestError.unexpected }
+
+    // A saved route needs passive confirmation, even when Quit arrives
+    // during launch recovery. Failed verification must allow another try.
+    muted = false
+    sample.listening.verifyOnly = true
+    sample.route()
+    guard sample.listening.stopping, quit() == .terminateLater,
+      quit() == .terminateLater else { throw TestError.unexpected }
+    await sample.listening.work?.value
+    try await waitFor { replies.count == 2 }
+    guard replies == [true, false], restores == 1, sample.listening.verifyOnly else {
+      throw TestError.unexpected
+    }
+    muted = true
+    guard quit() == .terminateLater else { throw TestError.unexpected }
+    try await waitFor { replies.count == 3 }
+    guard replies.last == true, restores == 2, !sample.listening.verifyOnly else {
+      throw TestError.unexpected
+    }
+
+    guard sample.prepareToQuit(hasSavedInput: true, reply: { replies.append($0) }) == .terminateLater,
+      sample.listening.verifyOnly else { throw TestError.unexpected }
+    try await waitFor { replies.count == 4 }
+    guard replies.last == true, restores == 3 else { throw TestError.unexpected }
+
+    canRestore = false
+    guard quit() == .terminateLater else { throw TestError.unexpected }
+    try await waitFor { replies.count == 5 }
+    guard replies.last == false, restores == 4 else { throw TestError.unexpected }
+    canRestore = true
+    guard quit() == .terminateNow, restores == 5 else {
+      throw TestError.unexpected
+    }
+  }
 
   func testVoice() async throws {
     guard testMode, child == nil else { throw TestError.unavailable }

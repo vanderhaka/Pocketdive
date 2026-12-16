@@ -7,6 +7,9 @@ import Carbon
   var work: Task<Void, Never>?
   private(set) var managed = false
   private(set) var stopping = false
+  // A saved route from another process never authorizes pressing a button.
+  var verifyOnly = false
+  var simulatedStop: (() -> Bool)?
   private var listening = false
   var ready: (() -> Void)?
   var hotkey: EventHotKeyRef?
@@ -80,9 +83,9 @@ import Carbon
     work?.cancel()
     stopping = false
     listening = false
-    if remote { managed = true }
+    if remote { managed = true; verifyOnly = false }
     work = Task { [weak self] in
-      guard let self else { return }
+      guard let self, !Task.isCancelled, simulatedStop == nil else { return }
       guard AXIsProcessTrusted() else {
         report?("Allow Pocketdive in Accessibility to operate Skydive’s microphone button.")
         return
@@ -137,19 +140,21 @@ import Carbon
   // Stop and verify by reading Skydive's own controls. A successful AXPress
   // alone never confirms that the microphone has stopped.
   func finish(force: Bool = false, completion: @escaping (Bool) -> Void) {
-    guard managed || force else { completion(true); return }
     guard !stopping else { return }
+    if force { verifyOnly = false }
+    guard managed || force || verifyOnly else { completion(true); return }
     work?.cancel()
     stopping = true
     var check = StopListening(starting: !listening)
     func sample() -> Bool {
+      if let simulatedStop { return simulatedStop() }
       guard !NSRunningApplication.runningApplications(withBundleIdentifier: "com.openai.sky.dive").isEmpty
       else { return true }
       let current = button()
       switch check.check(current?.0) {
       case .confirmed: return true
       case .press:
-        if let (state, element) = current, state != .start, press(element) { check.pressed(state) }
+        if !verifyOnly, let (state, element) = current, state != .start, press(element) { check.pressed(state) }
       case .wait: break
       }
       return false
@@ -165,7 +170,8 @@ import Carbon
       }
       guard !Task.isCancelled else { return }
       stopping = false
-      managed = !confirmed
+      managed = !confirmed && !verifyOnly
+      if confirmed { verifyOnly = false }
       listening = false
       report?(confirmed ? "" : "Phone muted. Check Skydive’s microphone on this Mac.")
       completion(confirmed)

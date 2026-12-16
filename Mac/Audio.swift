@@ -24,8 +24,9 @@ enum Inputs {
     guard AudioObjectGetPropertyData(system, &a, 0, nil, &n, &ids) == noErr else { return [] }
     return ids
   }
+  static let cableName = "BlackHole 2ch"
   static var cable: AudioDeviceID? {
-    devices.first { string($0, kAudioObjectPropertyName) == "BlackHole 2ch" }
+    devices.first { string($0, kAudioObjectPropertyName) == cableName }
   }
   static var current: AudioDeviceID {
     var a = property(kAudioHardwarePropertyDefaultInputDevice)
@@ -50,13 +51,16 @@ enum Inputs {
     UserDefaults.standard.removeObject(forKey: saved)
     return false
   }
-  static func restore() {
-    guard let uid = UserDefaults.standard.string(forKey: saved) else { return }
-    if current == cable,
-      let old = devices.first(where: { string($0, kAudioDevicePropertyDeviceUID) == uid })
-    {
-      if !select(old) { return }
+  static var hasSavedInput: Bool { UserDefaults.standard.string(forKey: saved) != nil }
+  static func restore() -> Bool {
+    guard let uid = UserDefaults.standard.string(forKey: saved) else { return true }
+    let selected = current
+    guard selected != 0, let name = string(selected, kAudioObjectPropertyName) else { return false }
+    if name == cableName {
+      guard let old = devices.first(where: { string($0, kAudioDevicePropertyDeviceUID) == uid }),
+        select(old), current == old else { return false }
     }
     UserDefaults.standard.removeObject(forKey: saved)
+    return true
   }
 }
