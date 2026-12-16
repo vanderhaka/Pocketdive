@@ -92,6 +92,8 @@ class Envelope {
 // A failed attempt cannot consume the grant. Each attempt has its own
 // AES key, nonce, SDP exchange, expiry and (on enrolled Macs) TURN request.
 export class Recovery extends Envelope {
+  // A new reconnect loop can still see the wake that opened the last room.
+  lastAttempt = ""
   private initialized: Promise<void>
   constructor(readonly secret: string) {
     super()

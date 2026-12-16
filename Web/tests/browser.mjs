@@ -385,7 +385,16 @@ try {
         await mac.getByText("Mic on", { exact: true }).waitFor()
         if (helper) await helper.until((e) => e.includes("voice 1"))
       }
+      const rooms = new Set()
+      let repeatedRoom = false
       if (process.env.DROP_REAPPROVAL) {
+        mac.on("request", (request) => {
+          if (!request.url().endsWith("/api/pair")) return
+          const { action, id } = request.postDataJSON()
+          if (action !== "create") return
+          if (rooms.has(id)) repeatedRoom = true
+          rooms.add(id)
+        })
         assert.equal(url, "http://127.0.0.1:5173")
         await mac.evaluate(() => {
           const send = RTCDataChannel.prototype.send
@@ -424,6 +433,10 @@ try {
               () => window.shares.length === 2 && window.shares.every((t) => t.readyState === "live"),
             ),
           )
+        if (process.env.DROP_REAPPROVAL) {
+          assert(rooms.size >= 3)
+          assert(!repeatedRoom, "A reconnect reused an already consumed wake")
+        }
         if (helper) await button(mac, "Disconnect voice").waitFor()
         console.log(
           "PASS",

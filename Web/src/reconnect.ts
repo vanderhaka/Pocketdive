@@ -8,7 +8,6 @@ export class Reconnect {
   private controller?: AbortController
   private timer?: number
   private since = Date.now()
-  private attempted = ""
   private paused = false
   private failures = 0
   constructor(
@@ -53,8 +52,8 @@ export class Reconnect {
         if (key === "end") return this.ended()
         if (this.phone) key = await box.wake(ctl.signal)
         if (ctl.signal.aborted) return
-        if (key && key !== this.attempted) {
-          this.attempted = key
+        if (key && key !== box.lastAttempt) {
+          box.lastAttempt = key
           this.paused = true
           this.timer = window.setTimeout(() => void this.watchClose(box, ctl.signal), 1500)
           this.connect(key, box)
