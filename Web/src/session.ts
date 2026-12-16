@@ -376,15 +376,17 @@ export class Session {
       let code: string
       if (this.phone) {
         this.connecting()
-        if (this.pocket) {
-          const direct = this.pocket
-          pc.ondatachannel = (e) => direct.bind(e.channel)
+        const direct = this.pocket
+        pc.ondatachannel = (e) => {
+          if (!current()) return e.channel.close()
+          if (e.channel.label === "pocketdive") invite.answerReceived()
+          if (direct) direct.bind(e.channel)
+          else this.bind(e.channel)
+        }
+        if (direct) {
           await invite.join(secret || "", pc, () => {})
           if (current()) direct.connected()
           return
-        }
-        pc.ondatachannel = (e) => {
-          if (current()) this.bind(e.channel)
         }
         code = await invite.join(secret || "", pc, () => {
           if (!current()) return

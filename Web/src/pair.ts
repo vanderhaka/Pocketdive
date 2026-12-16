@@ -137,12 +137,13 @@ export class Invite extends Envelope {
   private abort = new AbortController()
   private created = false
   private turn = false
+  private acknowledge?: () => void
   expires = Date.now() + 300000
   private check() {
     if (this.abort.signal.aborted || Date.now() > this.expires)
       throw Error("This code expired. Make a new one on your Mac.")
   }
-  private async api(action: string, slot?: Field, box?: string) {
+  private async api(action: string, slot?: Field, box?: string, delivered?: Promise<void>) {
     const closing = action === "end"
     if (!closing) this.check()
     const payload = {
@@ -170,14 +171,17 @@ export class Invite extends Envelope {
     const hello = action === "send" && slot === "hello"
     const retryDelays = [350, 650, 900, 1250, 1650]
     const retryable = action === "read" || action === "send"
+    let uncertain = false
     let response: Response
     for (let attempt = 0; ; attempt++) {
       // The owner's final keepalive must outlive the polling loop.
       if (!closing) this.check()
       try {
         response = await perform()
-        // Fetch can resolve before the body arrives. Keep interrupted reads
-        // and receipts inside the same retry budget as the request.
+        // The answer receipt has no payload to consume. A successful
+        // status is sufficient even if the response body is cut short.
+        if (response.ok && delivered) return
+        // Keep interrupted reads inside the request retry budget.
         if (response.ok && retryable) return await response.json()
         if (closing) break
         if (hello && response.status === 410) {
@@ -187,13 +191,25 @@ export class Invite extends Envelope {
           await delay(this.recovering ? 1100 : retryDelays[attempt])
           continue
         }
-        if (response.status < 500 && response.status !== 410) break
-        if (attempt >= 1 && !(this.recovering && response.status >= 500)) break
+        // A closed room or a throttled retry tells us nothing about a
+        // previous lost receipt. Stop posting and wait for the peer.
+        if (delivered && uncertain && (response.status === 410 || response.status === 429)) return delivered
+        const interrupted = response.status >= 500 || (retryable && response.status === 408)
+        if (!interrupted && response.status !== 410) break
+        if (interrupted) uncertain = true
+        if (attempt >= 1 && !(this.recovering && interrupted)) {
+          if (delivered && uncertain) return delivered
+          break
+        }
       } catch (e) {
         // A lost response may follow a successful write. Only retry reads
         // and identical encrypted sends, which both hosts accept again.
-        if (e instanceof SyntaxError) throw e
-        if (this.abort.signal.aborted || (!this.recovering && (!retryable || attempt >= 2))) throw e
+        if (this.abort.signal.aborted || e instanceof SyntaxError) throw e
+        uncertain = true
+        if (!this.recovering && (!retryable || attempt >= 2)) {
+          if (delivered) return delivered
+          throw e
+        }
       }
       await delay(this.recovering ? 1100 : 850)
     }
@@ -207,6 +223,9 @@ export class Invite extends Envelope {
   }
   private async send(field: Field, value: unknown) {
     await this.api("send", field, await this.seal(field, value))
+  }
+  answerReceived() {
+    this.acknowledge?.()
   }
   private async read<T>(field: Field): Promise<T> {
     for (;;) {
@@ -288,13 +307,19 @@ export class Invite extends Envelope {
     prepare()
     const answer = await complete(pc, await pc.createAnswer())
     const code = await compare(offer, answer)
+    const box = await this.seal("answer", { nonce, answer })
+    this.check()
+    // An incoming DTLS channel proves the host received our exact answer
+    // even if HTTPS is still stalled. Session owns the deadline and approval.
+    const delivered = new Promise<void>((resolve, reject) => {
+      this.acknowledge = resolve
+      this.abort.signal.addEventListener("abort", () => reject(Error("Pairing ended.")), { once: true })
+    })
     try {
-      await this.send("answer", { nonce, answer })
-    } catch (error) {
-      // The Mac removes the room once the data channel opens. If the
-      // response was lost, that live peer already received our answer.
-      // Session still requires an open channel and the usual code approval.
-      if (this.abort.signal.aborted || pc.connectionState !== "connected") throw error
+      await Promise.race([this.api("send", "answer", box, delivered), delivered])
+    } finally {
+      this.acknowledge = undefined
+      this.abort.abort()
     }
     return code
   }

@@ -103,8 +103,11 @@ export default {
         room.owner !== hash(owner)
       )
         return reply({}, 403)
-      if (limited(req, "turn", 10) || !(await db.get(key("hello"))) || (await db.get(key("turn"))))
-        return reply({}, 429)
+      // Separate a briefly invisible hello from a consumed room or a real
+      // quota limit. Only count attempts that can reach the TURN provider.
+      if (!(await db.get(key("hello")))) return reply({}, 503)
+      if (await db.get(key("turn"))) return reply({}, 409)
+      if (limited(req, "turn", 10)) return reply({}, 429)
       await db.set(key("turn"), true, { ttl: 300, name: "turn" })
       // Ephemeral TURN username/password only. The service token never leaves this function.
       const endpoint =

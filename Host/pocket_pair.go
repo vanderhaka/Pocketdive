@@ -38,7 +38,6 @@ type pocketReply struct {
 	ICEServers []webrtc.ICEServer
 }
 
-var errTurnWait = errors.New("TURN request throttled")
 var pairingLimited = errors.New("too many pairing requests")
 var pairingFailed = errors.New("phone pairing unavailable")
 var signalUnavailable = errors.New("pairing service temporarily unavailable")
@@ -93,9 +92,6 @@ func (r *pocketRoom) api(ctx context.Context, action, slot, box string) (pocketR
 		}
 		if resp.StatusCode == http.StatusTooManyRequests && action == "create" {
 			return result, pairingLimited
-		}
-		if resp.StatusCode == http.StatusTooManyRequests && action == "turn" {
-			return result, errTurnWait
 		}
 		return result, pairingFailed
 	}
@@ -158,20 +154,8 @@ func (r *pocketRoom) offer(ctx context.Context, nonce string, desc *webrtc.Sessi
 	if err != nil {
 		return err
 	}
-	// A freshly created room can be briefly missing on a different cache
-	// instance. Repeat only this identical, idempotent encrypted write.
-	// Never extend the handshake, replace the room or retry a denied write.
-	for attempt := 0; ; attempt++ {
-		_, err = r.api(ctx, "send", "offer", ciphertext)
-		if !errors.Is(err, signalUnavailable) || attempt >= 3 {
-			return err
-		}
-		select {
-		case <-ctx.Done():
-			return ctx.Err()
-		case <-time.After(time.Duration(attempt+1) * 450 * time.Millisecond):
-		}
-	}
+	_, err = r.retry(ctx, "send", "offer", ciphertext)
+	return err
 }
 
 // macOS can advertise several global IPv6 addresses on the same interface.
@@ -198,6 +182,58 @@ func usableLocalIP(ip, preferred net.IP) bool {
 
 var cloudflareICE = regexp.MustCompile(`^(stun:stun[.]cloudflare[.]com:(443|3478)|turns?:turn[.]cloudflare[.]com:(80|443|3478|5349)([?]transport=(udp|tcp))?)$`)
 
+// A different cache instance may not see a new room or hello yet. Retry
+// only the identical sealed offer or a room's guarded TURN request. Never
+// replace the room, retry a denial or extend the handshake deadline.
+func (r *pocketRoom) retry(ctx context.Context, action, slot, box string) (pocketReply, error) {
+	for attempt := 0; ; attempt++ {
+		reply, err := r.api(ctx, action, slot, box)
+		if !errors.Is(err, signalUnavailable) || attempt >= 3 {
+			return reply, err
+		}
+		select {
+		case <-ctx.Done():
+			return pocketReply{}, ctx.Err()
+		case <-time.After(time.Duration(attempt+1) * 450 * time.Millisecond):
+		}
+	}
+}
+
+func (r *pocketRoom) relay(ctx context.Context) (pocketReply, error) {
+	// Share the original single-request budget with retries so that a
+	// provider outage still leaves time to make a direct connection.
+	ctx, cancel := context.WithTimeout(ctx, r.client.Timeout)
+	defer cancel()
+	return r.retry(ctx, "turn", "", "")
+}
+
+// This protocol sends one offer. Give slower interfaces time to contribute
+// after finding both a public direct candidate and any requested relay.
+// A missing route still gets the full gathering window.
+func waitForICE(ctx context.Context, gathered <-chan struct{}, candidates <-chan webrtc.ICECandidateType, wantRelay, relayOnly bool) error {
+	deadline := time.After(4 * time.Second)
+	var grace <-chan time.Time
+	direct, relay := relayOnly, !wantRelay
+	for {
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-gathered:
+			return nil
+		case <-deadline:
+			return nil
+		case <-grace:
+			return nil
+		case kind := <-candidates:
+			direct = direct || kind == webrtc.ICECandidateTypeSrflx
+			relay = relay || kind == webrtc.ICECandidateTypeRelay
+			if direct && relay && grace == nil {
+				grace = time.After(800 * time.Millisecond)
+			}
+		}
+	}
+}
+
 func (r *pocketRoom) negotiate(ctx context.Context, qr string, bind func(*webrtc.PeerConnection) error, forceTURN bool) (*webrtc.PeerConnection, error) {
 	created, e := r.api(ctx, "create", "", "")
 	if e != nil {
@@ -219,15 +255,9 @@ func (r *pocketRoom) negotiate(ctx context.Context, qr string, bind func(*webrtc
 	servers := []webrtc.ICEServer{{URLs: []string{"stun:stun.cloudflare.com:3478", "stun:stun.l.google.com:19302"}}}
 	var extra []webrtc.ICEServer
 	if created.Turn {
-		reply, err := r.api(ctx, "turn", "", "")
-		if errors.Is(err, errTurnWait) {
-			// A newly written hello can take a moment to reach the serving instance.
-			select {
-			case <-time.After(900 * time.Millisecond):
-			case <-ctx.Done():
-				return nil, ctx.Err()
-			}
-			reply, err = r.api(ctx, "turn", "", "")
+		reply, err := r.relay(ctx)
+		if ctx.Err() != nil {
+			return nil, ctx.Err()
 		}
 		if err == nil {
 			for _, server := range reply.ICEServers {
@@ -272,14 +302,20 @@ func (r *pocketRoom) negotiate(ctx context.Context, qr string, bind func(*webrtc
 		return nil, e
 	}
 	gathered := webrtc.GatheringCompletePromise(pc)
+	candidates := make(chan webrtc.ICECandidateType, 16)
+	pc.OnICECandidate(func(c *webrtc.ICECandidate) {
+		if c != nil && (c.Typ == webrtc.ICECandidateTypeSrflx || c.Typ == webrtc.ICECandidateTypeRelay) {
+			select {
+			case candidates <- c.Typ:
+			default:
+			}
+		}
+	})
 	if e = pc.SetLocalDescription(desc); e != nil {
 		return nil, e
 	}
-	select {
-	case <-gathered:
-	case <-time.After(4 * time.Second):
-	case <-ctx.Done():
-		return nil, ctx.Err()
+	if e = waitForICE(ctx, gathered, candidates, len(extra) > 0, forceTURN); e != nil {
+		return nil, e
 	}
 	if e = r.offer(ctx, nonce, pc.LocalDescription(), extra); e != nil {
 		return nil, e

@@ -4,12 +4,17 @@ package main
 
 import (
 	"context"
+	"encoding/json"
+	"errors"
 	"io"
 	"net"
 	"net/http"
 	"strings"
 	"testing"
 	"testing/synctest"
+	"time"
+
+	"github.com/pion/webrtc/v4"
 )
 
 func TestMenuPairingOrigin(t *testing.T) {
@@ -74,6 +79,117 @@ func TestRetryOffer(t *testing.T) {
 			} else if calls != 1 || err == nil {
 				t.Fatalf("denied status %d retried", status)
 			}
+		})
+	}
+}
+
+func TestRelaySetup(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		status []int
+		want   bool
+	}{
+		{"ready", []int{200}, true},
+		{"room and hello still arriving", []int{410, 503, 503, 200}, true},
+		{"two missed hellos", []int{503, 503, 200}, true},
+		{"provider down", []int{503, 503, 503, 503}, false},
+		{"denied", []int{403}, false},
+		{"consumed", []int{409}, false},
+		{"throttled", []int{429}, false},
+		{"receipt lost after issuance", []int{502, 409}, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				room, _ := newPocketRoom(true)
+				var calls int
+				room.client.Transport = simulatedCache(func(req *http.Request) (*http.Response, error) {
+					var data map[string]string
+					if json.NewDecoder(req.Body).Decode(&data) != nil || data["action"] != "turn" || data["id"] != room.id || data["owner"] != room.owner {
+						t.Fatal("relay request changed rooms or owner")
+					}
+					if calls >= len(tc.status) {
+						t.Fatal("unexpected retry")
+					}
+					code := tc.status[calls]
+					calls++
+					body := "{}"
+					if code == 200 {
+						body = `{"iceServers":[{"urls":["turn:turn.cloudflare.com:3478"]}]}`
+					}
+					return &http.Response{StatusCode: code, Body: io.NopCloser(strings.NewReader(body))}, nil
+				})
+				result, err := room.relay(context.Background())
+				if (err == nil) != tc.want || (len(result.ICEServers) == 1) != tc.want || calls != len(tc.status) {
+					t.Fatalf("got %d calls, %d servers and error %v", calls, len(result.ICEServers), err)
+				}
+			})
+		})
+	}
+}
+
+func TestRelayDeadline(t *testing.T) {
+	for _, limit := range []time.Duration{100 * time.Millisecond, 9 * time.Second} {
+		synctest.Test(t, func(t *testing.T) {
+			room, _ := newPocketRoom(true)
+			calls := 0
+			room.client.Transport = simulatedCache(func(req *http.Request) (*http.Response, error) {
+				calls++
+				if calls == 1 {
+					return &http.Response{StatusCode: 503, Body: io.NopCloser(strings.NewReader("{}"))}, nil
+				}
+				<-req.Context().Done()
+				return nil, req.Context().Err()
+			})
+			start := time.Now()
+			ctx := context.Background()
+			if limit < room.client.Timeout {
+				var cancel context.CancelFunc
+				ctx, cancel = context.WithTimeout(ctx, limit)
+				defer cancel()
+			}
+			_, err := room.relay(ctx)
+			if !errors.Is(err, context.DeadlineExceeded) || time.Since(start) != limit || (limit < time.Second && calls != 1) {
+				t.Fatalf("unexpected deadline: %v after %v (%d calls)", err, time.Since(start), calls)
+			}
+		})
+	}
+}
+
+func TestICEGatheringWindow(t *testing.T) {
+	for _, tc := range []struct {
+		name                 string
+		wantRelay, relayOnly bool
+		direct, relay, done  time.Duration
+		want                 time.Duration
+	}{
+		{"normal completion", true, false, 100, 200, 250, 250},
+		{"slow interface after both routes", true, false, 100, 250, 0, 1050},
+		{"late relay", true, false, 100, 3600, 0, 4000},
+		{"late direct", true, false, 2900, 50, 0, 3700},
+		{"no requested relay", false, false, 150, 0, 0, 950},
+		{"relay only", true, true, 0, 120, 0, 920},
+		{"no usable routes", true, false, 0, 0, 0, 4000},
+		{"no relay", true, false, 150, 0, 0, 4000},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				gathered := make(chan struct{})
+				candidates := make(chan webrtc.ICECandidateType, 2)
+				if tc.direct > 0 {
+					time.AfterFunc(tc.direct*time.Millisecond, func() { candidates <- webrtc.ICECandidateTypeSrflx })
+				}
+				if tc.relay > 0 {
+					time.AfterFunc(tc.relay*time.Millisecond, func() { candidates <- webrtc.ICECandidateTypeRelay })
+				}
+				if tc.done > 0 {
+					time.AfterFunc(tc.done*time.Millisecond, func() { close(gathered) })
+				}
+				start := time.Now()
+				err := waitForICE(context.Background(), gathered, candidates, tc.wantRelay, tc.relayOnly)
+				if err != nil || time.Since(start) != tc.want*time.Millisecond {
+					t.Fatalf("gathering ended after %v with %v", time.Since(start), err)
+				}
+			})
 		})
 	}
 }

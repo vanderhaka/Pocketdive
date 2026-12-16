@@ -10,6 +10,7 @@ import QRCode from "qrcode"
 
 const moveToTURN = process.env.HANDOFF === "turn"
 const handoff = !!process.env.HANDOFF
+const lostReceipt = process.env.LOST_RECEIPT
 const forced = process.env.POCKETDIVE_TEST_TURN_ONLY === "1"
 let recovering = false
 let paths = [],
@@ -233,6 +234,29 @@ try {
       await route.continue()
     })
   }
+  if (lostReceipt) {
+    await page.addInitScript((busy) => {
+      const send = window.fetch.bind(window)
+      const accepted = new Map()
+      window.lostReceipts = 0
+      window.changedAnswer = false
+      window.fetch = async (url, init) => {
+        if (url !== "/api/pair" || !init?.body) return send(url, init)
+        const { action, slot, id, box } = JSON.parse(init.body)
+        if (action !== "send" || slot !== "answer") return send(url, init)
+        if (accepted.has(id)) {
+          if (accepted.get(id) !== box) window.changedAnswer = true
+          // The first room has closed. The next loses signalling during rejoin.
+          return Response.json({}, { status: busy ? 429 : accepted.size === 1 ? 410 : 503 })
+        }
+        const response = await send(url, init)
+        if (!response.ok) return response
+        accepted.set(id, box)
+        window.lostReceipts++
+        throw new TypeError("Simulated lost answer receipt")
+      }
+    }, lostReceipt === "busy")
+  }
   if (process.env.LATE_SCAN) {
     assert(local)
     await wait(90000)
@@ -241,6 +265,7 @@ try {
   if (!process.env.LEGACY) {
     await page.locator(".digits").waitFor()
     await until(() => checks === 1, "local approval requested")
+    if (lostReceipt) assert(await page.evaluate(() => window.lostReceipts === 1 && !window.changedAnswer))
     const code = (await page.locator(".digits").innerText()).replace(/\s/g, "")
     assert(/^\d{6}$/.test(code))
     assert(!joined && !audio && !photos && !peak)
@@ -507,6 +532,10 @@ try {
     await wait(1300)
     await page.context().setOffline(false)
     await seeDisplay(false)
+    if (lostReceipt) {
+      assert(await page.evaluate(() => window.lostReceipts === 2 && !window.changedAnswer))
+      console.log("PASS lost answer receipts during scan and rejoin")
+    }
     await until(() => !audio, "audio stopped during handoff")
     assert.equal(invitations, 1)
     assert.equal(await page.evaluate(() => location.hash), "")
