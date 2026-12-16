@@ -15,16 +15,29 @@ async function complete(pc: RTCPeerConnection, desc: RTCSessionDescriptionInit) 
   await pc.setLocalDescription(desc)
   if (pc.iceGatheringState !== "complete")
     await new Promise<void>((resolve) => {
+      let grace: ReturnType<typeof setTimeout> | undefined
+      let direct = pc.getConfiguration().iceTransportPolicy === "relay"
+      let relay = false
       const done = () => {
         clearTimeout(timer)
+        clearTimeout(grace)
         pc.removeEventListener("icegatheringstatechange", changed)
+        pc.removeEventListener("icecandidate", found)
         resolve()
       }
       const changed = () => {
         if (pc.iceGatheringState === "complete") done()
       }
+      // Like the Mac, leave time for slower interfaces once both routes
+      // exist. A missing relay or public direct path keeps the full wait.
+      const found = ({ candidate }: RTCPeerConnectionIceEvent) => {
+        if (candidate?.type === "srflx") direct = true
+        if (candidate?.type === "relay") relay = true
+        if (direct && relay && grace === undefined) grace = setTimeout(done, 800)
+      }
       const timer = setTimeout(done, 5000)
       pc.addEventListener("icegatheringstatechange", changed)
+      pc.addEventListener("icecandidate", found)
       changed()
     })
   if (!pc.localDescription) throw Error("The connection was closed.")

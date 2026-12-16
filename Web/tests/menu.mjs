@@ -12,6 +12,7 @@ const moveToTURN = process.env.HANDOFF === "turn"
 const handoff = !!process.env.HANDOFF
 const lostReceipt = process.env.LOST_RECEIPT
 const forced = process.env.POCKETDIVE_TEST_TURN_ONLY === "1"
+const stalledICE = !!process.env.STALLED_ICE
 let recovering = false
 let paths = [],
   invitations = 0
@@ -256,6 +257,34 @@ try {
         throw new TypeError("Simulated lost answer receipt")
       }
     }, lostReceipt === "busy")
+  }
+  if (stalledICE) {
+    assert(forced && handoff)
+    await page.addInitScript(() => {
+      // Hold back only the completion signal. Keep real relay candidates,
+      // descriptions, HTTP requests and the selected path intact.
+      window.RTCPeerConnection = class extends RTCPeerConnection {
+        get iceGatheringState() {
+          return "gathering"
+        }
+        constructor(...args) {
+          super(...args)
+          this.addEventListener("icecandidate", ({ candidate }) => {
+            if (candidate?.type === "relay") this.relayAt ??= performance.now()
+          })
+        }
+      }
+      const send = window.fetch.bind(window)
+      window.relayDelays = []
+      window.fetch = (url, init) => {
+        if (url === "/api/pair" && init?.body && JSON.parse(init.body).slot === "answer") {
+          const pc = window.testPeer
+          if (!pc.measured) window.relayDelays.push(performance.now() - pc.relayAt)
+          pc.measured = true
+        }
+        return send(url, init)
+      }
+    })
   }
   if (process.env.LATE_SCAN) {
     assert(local)
@@ -532,6 +561,12 @@ try {
     await wait(1300)
     await page.context().setOffline(false)
     await seeDisplay(false)
+    if (stalledICE) {
+      const delays = await page.evaluate(() => window.relayDelays)
+      assert.equal(delays.length, 2)
+      assert(delays.every((ms) => ms >= 700 && ms < 4000))
+      console.log("PASS stalled ICE gathering, milliseconds after relay", delays.map(Math.round).join(", "))
+    }
     if (lostReceipt) {
       assert(await page.evaluate(() => window.lostReceipts === 2 && !window.changedAnswer))
       console.log("PASS lost answer receipts during scan and rejoin")

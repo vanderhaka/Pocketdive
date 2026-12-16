@@ -90,7 +90,10 @@ Use a dedicated, expiring test enrollment for the following synthetic production
 PRODUCTION=1 WEBKIT=1 HANDOFF=turn npm run test:menu
 PRODUCTION=1 HANDOFF=turn npm run test:menu
 PRODUCTION=1 WEBKIT=1 HANDOFF=1 POCKETDIVE_TEST_TURN_ONLY=1 npm run test:menu
+PRODUCTION=1 STALLED_ICE=1 HANDOFF=1 POCKETDIVE_TEST_TURN_ONLY=1 npm run test:menu
 ```
+
+STALLED_ICE holds back the browser’s gathering-complete signal on a relay-only connection. Both answers must follow the first real relay candidate within four seconds, with time for alternate routes to arrive.
 
 The helper checks its selected ICE candidate pair. The tests also check for display pixels and fresh microphone samples. They simulate the outage and media. Repeat on a physical iPhone with Wi-Fi off to confirm carrier behavior. For a separate loopback test of the desktop website, supply a local TURN server as `POCKETDIVE_TEST_TURN=127.0.0.1:PORT` and `POCKETDIVE_TEST_PASSWORD` for user `probe` to the browser harness only.
 
