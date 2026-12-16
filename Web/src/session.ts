@@ -431,9 +431,15 @@ export class Session {
       return
     }
     if (this.state.phase !== "connecting" || !this.state.code) return
+    // The QR is consumed. Only the approval deadline applies from here.
+    clearTimeout(this.expiry)
     clearTimeout(this.wait)
     this.invite.dispose()
-    this.wait = window.setTimeout(() => this.end("Pairing expired. Scan a new code on your Mac."), 60000)
+    // As with the menu host, allow an extra second for an in-flight reply.
+    this.wait = window.setTimeout(
+      () => this.end("Pairing expired. Scan a new code on your Mac."),
+      this.phone ? 61000 : 60000,
+    )
     this.patch({ phase: "check" })
   }
   private bind(c: RTCDataChannel) {

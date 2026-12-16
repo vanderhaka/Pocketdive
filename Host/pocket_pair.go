@@ -39,6 +39,7 @@ type pocketReply struct {
 }
 
 var errTurnWait = errors.New("TURN request throttled")
+var pairingLimited = errors.New("too many pairing requests")
 var pairingFailed = errors.New("phone pairing unavailable")
 var signalUnavailable = errors.New("pairing service temporarily unavailable")
 
@@ -89,6 +90,9 @@ func (r *pocketRoom) api(ctx context.Context, action, slot, box string) (pocketR
 	if resp.StatusCode != 200 {
 		if resp.StatusCode == http.StatusGone || resp.StatusCode == http.StatusRequestTimeout || resp.StatusCode >= 500 {
 			return result, signalUnavailable
+		}
+		if resp.StatusCode == http.StatusTooManyRequests && action == "create" {
+			return result, pairingLimited
 		}
 		if resp.StatusCode == http.StatusTooManyRequests && action == "turn" {
 			return result, errTurnWait

@@ -199,6 +199,8 @@ export class Invite extends Envelope {
     }
     if (response.status === 410)
       throw Error("This code has expired or was used. Scan a new code on your Mac.")
+    if (response.status === 429 && action === "create")
+      throw Error("Too many pairing requests. Wait a minute, then get a new code.")
     if (response.status === 409) throw Error("This code is already in use. Make a new code on your Mac.")
     if (!response.ok) throw Error("Pairing is unavailable. Check your network and try again.")
     return response.json()

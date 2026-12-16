@@ -329,7 +329,11 @@ function QR({ s, restart }: { s: State; restart: () => void }) {
     </div>
   )
 }
-function Match({ s, link }: { s: State; link: Session }) {
+function Match({ s, link, covered }: { s: State; link: Session; covered: boolean }) {
+  const input = useRef<HTMLInputElement>(null)
+  useEffect(() => {
+    if (!covered) input.current?.focus()
+  }, [covered])
   const [digits, setDigits] = useState("")
   return (
     <div className="paper match">
@@ -359,7 +363,7 @@ function Match({ s, link }: { s: State; link: Session }) {
           <input
             className="digits"
             aria-label="Six digits from your phone"
-            autoFocus
+            ref={input}
             onKeyDown={(event) => {
               if (event.key === "Enter" && digits.length === 6) link.approve(digits)
             }}
@@ -412,6 +416,9 @@ export default function App() {
   const [isGuest, setGuest] = useState(smallDevice && !secret && !returning)
   const [link, setLink] = useState(() => new Session(secret !== null || !!returning, native, returning))
   const s = useSyncExternalStore(link.subscribe, link.get)
+  useEffect(() => {
+    if (s.phase === "check" || s.phase === "ended") show(undefined)
+  }, [s.phase])
   useEffect(() => {
     if (previousSite && !link.phone) {
       location.replace("https://pocketdive.ai/")
@@ -489,7 +496,7 @@ export default function App() {
                 <h2>Start on your Mac</h2>
                 <p>
                   {macVersion
-                    ? "Visit pocketdive.ai on your Mac to download Pocketdive. Scan the code in the Mac menu bar with your phone’s camera."
+                    ? "Open pocketdive.ai on your Mac. Scan the browser code to share one screen. For all displays and voice, download the Mac app and scan its menu bar code."
                     : "Open pocketdive.ai on your Mac, or click Pocketdive in the menu bar. Scan the code with your phone’s camera."}
                 </p>
                 <ProjectLink />
@@ -498,7 +505,7 @@ export default function App() {
                 </button>
               </div>
             ) : s.phase === "check" ? (
-              <Match link={link} s={s} />
+              <Match link={link} s={s} covered={!!panel} />
             ) : s.phase === "ended" ? (
               <div className="paper">
                 <div className="badge">

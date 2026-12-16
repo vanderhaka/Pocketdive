@@ -114,7 +114,10 @@ func main() {
 	displays := flag.String("displays", "0", "Approved display IDs from the Mac menu")
 	flag.Parse()
 	if *pocket {
-		if runPocket(*demo, *local, *displays, *viewOnly, *syncVoice) != nil {
+		err := runPocket(*demo, *local, *displays, *viewOnly, *syncVoice)
+		if errors.Is(err, pairingLimited) {
+			emit("error", "pair-limit")
+		} else if err != nil {
 			emit("error", "pair")
 		}
 		return

@@ -35,6 +35,7 @@ const args = [
   ...(local ? ["-local-pair"] : []),
 ]
 const host = spawn(process.env.POCKETDIVE_TEST_HOST || "../.build/pocketdive-host", args)
+let pairingError = ""
 let invite = "",
   joined = false,
   checks = 0,
@@ -89,6 +90,8 @@ events.on("line", (line) => {
   if (line === "recovering 1") recovering = true
   if (line === "recovering 0") recovering = false
   if (line === "session -") ended = true
+  if (line === "error pair-limit") pairingError = "Too many pairing requests. Wait a minute."
+  if (line === "error pair") pairingError = "Host could not create a pairing room."
   if (line.startsWith("error ")) console.log("Test host reported", line.slice(6, 20))
 })
 host.stdin.on("error", () => {})
@@ -107,7 +110,8 @@ const page = await browser.newPage({ viewport: { width: 393, height: 852 }, hasT
 page.setDefaultTimeout(32000)
 const button = (name) => page.getByRole("button", { name, exact: true })
 try {
-  await until(() => invite, "menu QR")
+  await until(() => invite || pairingError, "menu QR")
+  if (pairingError) throw Error(pairingError)
   const png = PNG.sync.read(await QRCode.toBuffer(invite, { width: 512 }))
   const scan = jsQR(new Uint8ClampedArray(png.data), png.width, png.height)?.data
   assert(scan && scan === invite)

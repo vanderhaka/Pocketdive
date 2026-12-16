@@ -214,6 +214,9 @@ func connectPocket(parent context.Context, room *pocketRoom, qr, secret string, 
 	defer expire()
 	pc, err := room.negotiate(pairing, qr, bind, demo && os.Getenv("POCKETDIVE_TEST_TURN_ONLY") == "1")
 	if err != nil {
+		if qr != "" && errors.Is(err, pairingLimited) {
+			return err
+		}
 		go room.end()
 		return failed
 	}

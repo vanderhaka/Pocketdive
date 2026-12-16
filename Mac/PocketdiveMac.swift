@@ -542,6 +542,7 @@ func makeCode(_ invitation: String) -> NSImage? {
     case "delay": delay = value + " ms"
     case "error":
       switch value {
+      case "pair-limit": notice = "Too many pairing requests. Wait a minute, then get a new code."
       case "pair": notice = "This connection expired or was interrupted. Try a fresh code."
       case "audio": notice = "Voice is unavailable. Finish microphone setup and restart your Mac."
       case "access": notice = "Allow Pocketdive in Accessibility, then retry."

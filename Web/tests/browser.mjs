@@ -219,8 +219,16 @@ try {
     )
     await mac.bringToFront()
   }
+  const lateScan = process.env.LATE_SCAN
+  if (lateScan) {
+    assert.equal(url, "http://127.0.0.1:5173")
+    await mac.clock.install()
+  }
   await mac.goto(url)
-  await mac.locator(".qrbox img").waitFor()
+  await mac.locator(".qrbox img").or(button(mac, "New pairing code")).waitFor()
+  if (await button(mac, "New pairing code").isVisible()) {
+    throw Error("No QR issued. " + (await mac.locator(".paper p").innerText()))
+  }
   const project = mac.locator(".project")
   assert.match(await project.innerText(), /Free and open source\./)
   const gitHub = project.getByRole("link", { name: "GitHub", exact: true })
@@ -288,6 +296,11 @@ try {
       await route.abort("failed")
     })
   }
+  if (lateScan) {
+    await mac.clock.fastForward(285000)
+    await button(mac, "How it works").click()
+    await mac.getByRole("dialog").waitFor()
+  }
   await phone.goto(invite)
   console.log("QR decoded, opened in " + (web ? "WebKit" : "Chromium"))
   await mac.locator(".digits").waitFor({ timeout: 32000 })
@@ -306,7 +319,21 @@ try {
     console.log("PASS recovered from dropped pairing message", drop)
   }
   console.log("PASS code required and no media before approval")
-  if (deny || process.env.WRONG) {
+  if (lateScan) {
+    await mac.getByRole("dialog").waitFor({ state: "hidden" })
+    await mac.waitForFunction(() => document.activeElement?.matches("input.digits"))
+    await mac.clock.fastForward(20000)
+    assert(await mac.locator(".digits").isVisible())
+    console.log("PASS late scan closed help, focused approval and survived QR expiry")
+  }
+  if (lateScan === "expire") {
+    await button(mac, "How it works").click()
+    await mac.clock.fastForward(41000)
+    await mac.getByRole("dialog").waitFor({ state: "hidden" })
+    await button(mac, "New pairing code").waitFor()
+    await phone.getByText("Session closed").waitFor()
+    console.log("PASS approval deadline closed help and exposed restart")
+  } else if (deny || process.env.WRONG) {
     if (process.env.WRONG) {
       const wrong = String((Number(digits) + 1) % 1000000).padStart(6, "0")
       await mac.locator(".digits").fill(wrong)
