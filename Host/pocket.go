@@ -322,7 +322,7 @@ func servePocket(ctx context.Context, cancel context.CancelFunc, demo, viewOnly 
 		}
 	}
 	driver := !viewOnly && (demo || cableAvailable())
-	info, _ := json.Marshal(map[string]any{"type": "welcome", "count": len(ids), "voice": driver, "micMeter": driver, "resume": resume, "rejoin": true, "sync": driver && voice.enabled})
+	info, _ := json.Marshal(map[string]any{"type": "welcome", "count": len(ids), "voice": driver, "micMeter": driver, "turnSync": driver && voice.enabled, "resume": resume, "rejoin": true, "sync": driver && voice.enabled})
 	send(string(info))
 	// Limit capture to one outstanding frame. A slow phone cannot grow a queue.
 	requests := make(chan int, 1)
@@ -393,7 +393,7 @@ func servePocket(ctx context.Context, cancel context.CancelFunc, demo, viewOnly 
 			}
 			count = 0
 		case update := <-voice.updates:
-			if reply := listeningReply(update, pending, speaking); reply != "" {
+			if reply := listeningReply(update, pending, speaking, turn.id); reply != "" {
 				send(reply)
 				pending = ""
 			}
@@ -452,7 +452,7 @@ func servePocket(ctx context.Context, cancel context.CancelFunc, demo, viewOnly 
 					// be retried after Mute, even if no more PCM is arriving.
 					mute()
 					if !usedMic {
-						send(listeningReply("unknown "+id, id, false))
+						send(listeningReply("unknown "+id, id, false, ""))
 						continue
 					}
 					if time.Since(lastStop) < 350*time.Millisecond {
@@ -494,7 +494,11 @@ func servePocket(ctx context.Context, cancel context.CancelFunc, demo, viewOnly 
 			if !speaking {
 				speaking, usedMic = true, true
 				pending = ""
-				emit("voice", 1)
+				if voice.enabled && turn.id != "" {
+					emit("voice", "1 "+turn.id)
+				} else {
+					emit("voice", 1)
+				}
 			}
 			if time.Since(lastMeter) > 75*time.Millisecond {
 				lastMeter = time.Now()

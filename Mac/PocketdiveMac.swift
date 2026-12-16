@@ -515,7 +515,20 @@ func makeCode(_ invitation: String) -> NSImage? {
         updateIcon?()
       }
     case "voice":
-      voice = value == "1"
+      // Echo the phone's turn only after Skydive confirms this start.
+      let reply: String
+      if value.hasPrefix("1 ") {
+        let id = value.dropFirst(2)
+        guard pocket, let number = UInt32(id), number > 0, String(number) == id else { return }
+        reply = "listening " + id
+      } else {
+        guard value == "0" || value == "1" else { return }
+        reply = "listening"
+      }
+      listening.ready = { [weak self] in
+        if let self, voice { feedback(reply) }
+      }
+      voice = value != "0"
       level = 0
       route()
       if voice && autoListen && !testMode { listening.start(remote: true) }
@@ -662,9 +675,6 @@ func makeCode(_ invitation: String) -> NSImage? {
         }
       }
       return
-    }
-    model.listening.ready = { [weak self] in
-      if let self, self.model.voice { self.model.feedback("listening") }
     }
     model.listening.report = { [weak self] text in self?.model.notice = text }
     if !model.listening.register() {

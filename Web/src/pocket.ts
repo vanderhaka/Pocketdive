@@ -6,6 +6,8 @@ export type ListeningState = "off" | "idle" | "starting" | "listening" | "stoppi
 export class Pocket {
   private sync = false
   private pendingStop = ""
+  private turnSync = false
+  private legacyStopUnconfirmed = false
   private statusTimer?: number
   private control?: RTCDataChannel
   private images?: RTCDataChannel
@@ -79,7 +81,10 @@ export class Pocket {
             return
           }
           if (this.live && this.sync && msg.type === "skydive") {
-            if (msg.state === "listening" && this.mic && !this.pendingStop) {
+            // An older host has no turn IDs. After a stop timeout, its
+            // untagged replies are ambiguous until an ordered stop reply.
+            const matchesTurn = msg.id ? msg.id === this.turn : !this.turnSync && !this.legacyStopUnconfirmed
+            if (msg.state === "listening" && this.mic && !this.pendingStop && matchesTurn) {
               clearTimeout(this.statusTimer)
               this.status("listening")
             } else if (
@@ -88,6 +93,7 @@ export class Pocket {
               msg.id === this.pendingStop &&
               (msg.state === "stopped" || msg.state === "unknown")
             ) {
+              this.legacyStopUnconfirmed = false
               this.pendingStop = ""
               clearTimeout(this.statusTimer)
               this.status(msg.state)
@@ -113,6 +119,7 @@ export class Pocket {
               }
             }, 4000)
             this.remoteMeter = msg.voice === true && msg.micMeter === true
+            this.turnSync = msg.turnSync === true
             this.sync = msg.voice === true && msg.sync === true
             this.status(this.sync ? "idle" : "off")
             this.welcome(msg.count, msg.voice === true, msg.resume, msg.rejoin === true)
@@ -267,6 +274,7 @@ export class Pocket {
       }
     }, 200)
     if (this.sync) {
+      if (this.pendingStop) this.legacyStopUnconfirmed = true
       this.pendingStop = ""
       this.awaitStatus("starting")
     }
@@ -342,6 +350,9 @@ export class Pocket {
               packet.set(chunk, 1)
               channel.send(packet)
             }
+          } catch {
+            // Discard the connection if the Mac may have a partial JPEG.
+            if (this.source === video && !this.closed) this.lost()
           } finally {
             busy = false
           }
@@ -357,7 +368,22 @@ export class Pocket {
       this.source.pause()
       this.source.srcObject = null
       this.source = undefined
-      if (this.images?.readyState === "open") this.images.send(new Uint8Array([2, 0]))
+      // A failed preview notification must never interrupt local teardown.
+      this.notifyCameraOff()
+    }
+  }
+  private notifyCameraOff(retry = true) {
+    if (this.source || this.images?.readyState !== "open") return
+    try {
+      this.images.send(new Uint8Array([2, 0]))
+    } catch {
+      if (this.closed) return
+      // Let the queue drain while Session releases the local tracks.
+      if (retry)
+        window.setTimeout(() => {
+          if (!this.closed) this.notifyCameraOff(false)
+        }, 250)
+      else this.lost()
     }
   }
   close(notify = true) {

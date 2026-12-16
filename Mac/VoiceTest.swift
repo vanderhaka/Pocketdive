@@ -13,6 +13,18 @@ extension Model {
   func testQuit() async throws {
     guard testMode else { throw TestError.unavailable }
     let sample = Model()
+    sample.testMode = true
+    sample.pocket = true
+    for invalid in ["0", "01", "4294967296", "2 extra"] {
+      sample.event("voice 1 " + invalid)
+      guard !sample.voice else { throw TestError.unexpected }
+    }
+    sample.event("voice 1 4294967295")
+    guard sample.voice else { throw TestError.unexpected }
+    sample.event("voice 0")
+    guard !sample.voice else { throw TestError.unexpected }
+    sample.pocket = false
+    sample.testMode = false
     var restores = 0
     var replies: [Bool] = []
     var muted = false

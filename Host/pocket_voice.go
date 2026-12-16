@@ -27,7 +27,7 @@ func (v *pocketVoice) accept(line string) bool {
 	}
 	if line != "listening" {
 		state, id, ok := strings.Cut(line, " ")
-		if !ok || !stopID(id) || (state != "stopped" && state != "unknown") {
+		if !ok || !stopID(id) || (state != "listening" && state != "stopped" && state != "unknown") {
 			return false
 		}
 	}
@@ -39,10 +39,10 @@ func (v *pocketVoice) accept(line string) bool {
 	}
 }
 
-func listeningReply(line, pending string, speaking bool) string {
+func listeningReply(line, pending string, speaking bool, turn string) string {
 	state, id, _ := strings.Cut(line, " ")
 	if state == "listening" {
-		if !speaking || id != "" {
+		if !speaking || id != turn {
 			return ""
 		}
 	} else if speaking || !stopID(id) || id != pending || (state != "stopped" && state != "unknown") {

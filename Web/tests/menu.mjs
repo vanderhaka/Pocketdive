@@ -19,6 +19,9 @@ const useWebkit = !!process.env.WEBKIT
 const silent = !!process.env.SCREEN_ONLY
 const sync = !silent && !process.env.LEGACY && !process.env.NO_SYNC
 const evidence = process.env.STOP_REVIEW
+let holdReply = false,
+  heldReply = "",
+  priorTurn = ""
 let stopCount = 0,
   previousStop = "",
   noResponse = false,
@@ -56,9 +59,15 @@ events.on("line", (line) => {
     joined = true
     host.stdin.write("visible\n")
   }
-  if (line === "voice 1") {
+  if (line === "voice 1" || /^voice 1 [1-9][0-9]*$/.test(line)) {
     audio = true
-    if (sync) host.stdin.write("listening\n")
+    const id = line.split(" ")[2] || ""
+    const reply = (id ? "listening " + id : "listening") + "\n"
+    if (holdReply) heldReply = reply
+    else if (sync) {
+      priorTurn = id
+      host.stdin.write(reply)
+    }
   }
   // Stand in for the Mac accessibility check, never the actual Skydive UI.
   if (sync && /^stop-listening [0-9]+$/.test(line)) {
@@ -155,6 +164,7 @@ try {
           this.addEventListener("datachannel", (e) => {
             console.log("transport datachannel", e.channel.label)
             if (e.channel.label !== "pocketdive") return
+            window.controlChannel = e.channel
             if (window.delivery)
               e.channel.addEventListener(
                 "message",
@@ -426,6 +436,21 @@ try {
       await page.getByText("Stopping mic…", { exact: true }).waitFor()
       await page.getByText("Phone muted · Check Skydive", { exact: true }).waitFor()
       noResponse = false
+      holdReply = true
+      await button("Unmute").click()
+      await until(() => heldReply, "new microphone turn")
+      assert(priorTurn && heldReply !== "listening " + priorTurn + "\n")
+      await page.evaluate((old) => {
+        for (const id of [old, ""]) {
+          const data = JSON.stringify({ type: "skydive", state: "listening", id })
+          window.controlChannel.dispatchEvent(new MessageEvent("message", { data }))
+        }
+      }, priorTurn)
+      await page.getByText("Starting Skydive…", { exact: true }).waitFor()
+      holdReply = false
+      host.stdin.write(heldReply)
+      await page.getByText("Skydive is listening", { exact: true }).waitFor()
+      console.log("PASS timed-out turn ignored stale replies and accepted its own confirmation")
     }
     await button("Stop listening").click()
     await page.getByText("Skydive mic off", { exact: true }).waitFor()
@@ -628,7 +653,39 @@ try {
       }
     })
   }
+  if (process.env.CAMERA_FAULT) {
+    await page.evaluate(() => {
+      const media = navigator.mediaDevices
+      const get = media.getUserMedia.bind(media)
+      window.capture = []
+      media.getUserMedia = async (constraints) => {
+        const stream = await get(constraints)
+        window.capture.push(...stream.getTracks())
+        return stream
+      }
+      const send = RTCDataChannel.prototype.send
+      RTCDataChannel.prototype.send = function (data) {
+        if (this.label === "pictures" && data.length === 2 && data[0] === 2 && data[1] === 0) {
+          window.failedNotice = true
+          throw new DOMException("Queue full", "OperationError")
+        }
+        return send.call(this, data)
+      }
+    })
+    const before = photos
+    await button("Unmute").click()
+    await until(() => audio, "mic before close")
+    await button("Camera").click()
+    await until(() => photos > before, "camera before close")
+    assert(await page.evaluate(() => window.capture.filter((t) => t.readyState === "live").length === 2))
+  }
   if (!process.env.END_OFFLINE) await button("Close").click()
+  if (process.env.CAMERA_FAULT) {
+    assert(
+      await page.evaluate(() => window.failedNotice && window.capture.every((t) => t.readyState === "ended")),
+    )
+    console.log("PASS Close released both tracks despite a camera notification error")
+  }
   await until(() => ended, "session end")
   if (!process.env.LEGACY) assert.equal(checks, 1)
   assert(await page.evaluate(() => sessionStorage.getItem("pocketdive.rejoin.v2") === null))
