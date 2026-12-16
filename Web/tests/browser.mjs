@@ -251,8 +251,31 @@ try {
   // has received the answer. Only the local synthetic fixture may do this.
   const drop = process.env.PAIR_DROP
   let injected = false
-  if (drop) {
-    assert.equal(url, "http://127.0.0.1:5173")
+  if (drop) assert.equal(url, "http://127.0.0.1:5173")
+  if (drop === "body") {
+    await phone.addInitScript(() => {
+      const request = window.fetch
+      window.fetch = async (path, options) => {
+        const response = await request(path, options)
+        if (
+          !window.interrupted &&
+          path === "/api/pair" &&
+          JSON.parse(options.body).slot === "offer" &&
+          response.ok
+        ) {
+          window.interrupted = true
+          return new Response(
+            new ReadableStream({
+              start(controller) {
+                controller.error(new TypeError("Connection lost after headers"))
+              },
+            }),
+          )
+        }
+        return response
+      }
+    })
+  } else if (drop) {
     assert(["hello", "offer", "answer", "ack"].includes(drop))
     await phone.route("**/api/pair", async (route) => {
       const { slot } = route.request().postDataJSON()
@@ -279,7 +302,7 @@ try {
     assert(await p.evaluate(() => window.pctest.getSenders().every((s) => s.track === null)))
   }
   if (drop) {
-    assert(injected)
+    assert(drop === "body" ? await phone.evaluate(() => window.interrupted) : injected)
     console.log("PASS recovered from dropped pairing message", drop)
   }
   console.log("PASS code required and no media before approval")
@@ -362,6 +385,25 @@ try {
         await mac.getByText("Mic on", { exact: true }).waitFor()
         if (helper) await helper.until((e) => e.includes("voice 1"))
       }
+      if (process.env.DROP_REAPPROVAL) {
+        assert.equal(url, "http://127.0.0.1:5173")
+        await mac.evaluate(() => {
+          const send = RTCDataChannel.prototype.send
+          window.lostApprovals = 0
+          RTCDataChannel.prototype.send = function (data) {
+            if (
+              typeof data === "string" &&
+              JSON.parse(data).type === "approved" &&
+              window.lostApprovals < 2
+            ) {
+              window.lostApprovals++
+              this.close()
+              return
+            }
+            return send.call(this, data)
+          }
+        })
+      }
       await phone.context().setOffline(true)
       await phone.evaluate(() => window.pctest.close())
       await mac.getByText("Reconnecting…", { exact: true }).waitFor()
@@ -369,6 +411,8 @@ try {
       await phone.context().setOffline(false)
       for (const attempt of ["interruption", "reload"]) {
         if (attempt === "reload") await phone.reload()
+        else if (process.env.DROP_REAPPROVAL)
+          await mac.waitForFunction(() => window.lostApprovals === 2, null, { timeout: 60000 })
         await actualVideo(phone, ".screenVideo video")
         await mac.getByText("Phone connected", { exact: true }).waitFor()
         assert.equal(await button(phone, liveTab ? "Tab 2" : "Screen 2").getAttribute("aria-pressed"), "true")

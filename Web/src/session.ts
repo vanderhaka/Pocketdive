@@ -206,8 +206,14 @@ export class Session {
       this.attempt(key)
     }
   }
-  private attempt = (key: string) => {
+  private attempt = (key: string, mailbox?: Recovery) => {
     if (this.closed || this.state.phase !== "reconnecting" || this.attempting) return
+    // The phone may still be using the previous grant if approval was lost.
+    // Keep the mailbox it actually used as the fallback on the next rotation.
+    if (!this.phone && mailbox && mailbox === this.previous) {
+      this.previous = this.recovery
+      this.recovery = mailbox
+    }
     this.attempting = true
     if (this.pocket) this.pocket = this.receiver()
     this.invite = new Invite(true)

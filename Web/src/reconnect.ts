@@ -14,7 +14,7 @@ export class Reconnect {
   constructor(
     private phone: boolean,
     private mailbox: Recovery,
-    private connect: (key: string) => void,
+    private connect: (key: string, mailbox: Recovery) => void,
     private ended: () => void,
     private previous?: Recovery,
   ) {}
@@ -57,7 +57,7 @@ export class Reconnect {
           this.attempted = key
           this.paused = true
           this.timer = window.setTimeout(() => void this.watchClose(box, ctl.signal), 1500)
-          this.connect(key)
+          this.connect(key, box)
           return
         }
       }

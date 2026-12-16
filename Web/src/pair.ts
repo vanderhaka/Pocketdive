@@ -167,12 +167,16 @@ export class Invite extends Envelope {
     // room or change the invitation's lifetime when retrying.
     const hello = action === "send" && slot === "hello"
     const retryDelays = [350, 650, 900, 1250, 1650]
+    const retryable = action === "read" || action === "send"
     let response: Response
     for (let attempt = 0; ; attempt++) {
       // The owner's final keepalive must outlive the polling loop.
       if (!closing) this.check()
       try {
         response = await perform()
+        // Fetch can resolve before the body arrives. Keep interrupted reads
+        // and receipts inside the same retry budget as the request.
+        if (response.ok && retryable) return await response.json()
         if (closing) break
         if (hello && response.status === 410) {
           // On a network change, the phone can detect the outage first.
@@ -186,7 +190,7 @@ export class Invite extends Envelope {
       } catch (e) {
         // A lost response may follow a successful write. Only retry reads
         // and identical encrypted sends, which both hosts accept again.
-        const retryable = action === "read" || action === "send"
+        if (e instanceof SyntaxError) throw e
         if (this.abort.signal.aborted || (!this.recovering && (!retryable || attempt >= 2))) throw e
       }
       await delay(this.recovering ? 1100 : 850)
